@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Temu Stars — Web Brawl Arena</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230c47a1'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='40'>⭐</text></svg>"
+    />
+    <meta
+      name="description"
+      content="Temu Stars — Fast-paced web-based Brawl Stars arena with Gem Grab, Solo Showdown, Brawl Ball, and Bounty!"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- LOBBY SCREEN -->
+      <section id="lobby-screen" class="screen active">
+        <div class="lobby-bg-stripes"></div>
+
+        <!-- Top Bar -->
+        <header class="lobby-topbar">
+          <div class="profile-group">
+            <div class="profile-chip" id="profile-chip" title="Click to rename">
+              <div class="profile-avatar" id="profile-avatar">⭐</div>
+              <div class="profile-meta">
+                <span class="profile-name" id="player-name">TEMU PRO</span>
+                <span class="profile-trophies">🏆 <strong id="total-trophies">0</strong></span>
+              </div>
+            </div>
+            <div class="version-pill" id="lobby-version-badge" title="Temu Stars Version">v1.0.0</div>
+          </div>
+
+          <div class="brand-title">
+            <h1>TEMU STARS</h1>
+          </div>
+
+          <div class="resource-bar">
+            <div class="resource-chip coins-chip">🪙 <span id="coins-count">250</span></div>
+            <div class="resource-chip gems-chip">💎 <span id="gems-count">30</span></div>
+            <button id="sound-toggle-btn" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+          </div>
+        </header>
+
+        <!-- Main Lobby Content -->
+        <main class="lobby-main">
+          <!-- Left Menu Rail -->
+          <aside class="lobby-sidebar">
+            <button id="open-brawlers-btn" class="rail-btn rail-blue">
+              <span class="rail-icon">🥊</span>
+              <span class="rail-label">BRAWLERS</span>
+              <span class="rail-sub" id="brawler-count-badge">3/8</span>
+            </button>
+            <button id="open-drop-btn" class="rail-btn rail-gold">
+              <span class="rail-icon">🎁</span>
+              <span class="rail-label">TEMU DROP</span>
+              <span class="rail-sub">100 🪙</span>
+            </button>
+            <button id="open-controls-btn" class="rail-btn rail-dark">
+              <span class="rail-icon">🎮</span>
+              <span class="rail-label">CONTROLS</span>
+            </button>
+          </aside>
+
+          <!-- Center Brawler Stage -->
+          <div class="lobby-stage">
+            <div class="brawler-header-badge">
+              <span class="rarity-tag" id="selected-rarity">STARTING BRAWLER</span>
+              <h2 id="selected-brawler-name">SHELLA</h2>
+              <div class="brawler-mini-stats">
+                <span class="stat-pill power-pill" id="selected-power">⚡ POWER 1</span>
+                <span class="stat-pill trophy-pill" id="selected-brawler-trophies">🏆 0</span>
+              </div>
+            </div>
+
+            <canvas id="lobby-showcase-canvas" width="320" height="270"></canvas>
+
+            <div class="brawler-ability-strip">
+              <div class="ability-chip">
+                <span class="ability-tag">ATTACK</span>
+                <strong id="selected-attack-name">Buckshot</strong>
+              </div>
+              <div class="ability-chip super-chip">
+                <span class="ability-tag">SUPER</span>
+                <strong id="selected-super-name">Super Shell</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Spacer / Quick Tips -->
+          <aside class="lobby-right-panel">
+            <div class="tips-card">
+              <h3>QUICK CONTROLS</h3>
+              <ul>
+                <li><kbd>WASD</kbd> Move</li>
+                <li><kbd>Mouse</kbd> Aim &amp; Shoot</li>
+                <li><kbd>Space</kbd> Auto-Aim</li>
+                <li><kbd>Right Click</kbd> / <kbd>Q</kbd> Super</li>
+              </ul>
+            </div>
+          </aside>
+        </main>
+
+        <!-- Bottom Action Bar -->
+        <footer class="lobby-footer">
+          <div class="footer-left">
+            <span class="footer-version-text" id="footer-version-text">Temu Stars v1.0.0</span>
+          </div>
+
+          <div class="footer-actions">
+            <button id="mode-selector-btn" class="mode-card-btn">
+              <span class="mode-icon" id="mode-icon">💎</span>
+              <div class="mode-info">
+                <span class="mode-title" id="mode-name">GEM GRAB</span>
+                <span class="mode-sub" id="mode-subtitle">3v3 • Hard Rock Mine</span>
+              </div>
+              <span class="mode-switch-hint">CHANGE ▾</span>
+            </button>
+
+            <button id="play-btn" class="play-btn">PLAY!</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- GAME SCREEN -->
+      <section id="game-screen" class="screen">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- In-Match HUD -->
+        <div class="match-hud">
+          <div class="hud-top-left">
+            <span class="hud-mode-pill" id="hud-mode-pill">💎 GEM GRAB</span>
+            <span class="hud-version-tag" id="hud-version-tag">v1.0.0</span>
+          </div>
+
+          <div class="hud-scoreboard" id="hud-scoreboard">
+            <div class="score-box score-blue" id="score-blue">0</div>
+            <div class="score-timer" id="match-timer">3:00</div>
+            <div class="score-box score-red" id="score-red">0</div>
+          </div>
+
+          <div class="hud-top-right">
+            <div class="kill-feed" id="kill-feed"></div>
+            <button id="quit-match-btn" class="hud-quit-btn" title="Exit to Lobby">✕</button>
+          </div>
+        </div>
+
+        <!-- Countdown / Goal Banner -->
+        <div id="match-banner" class="match-banner hidden">COUNTDOWN: 15</div>
+
+        <!-- Respawn Overlay -->
+        <div id="respawn-overlay" class="respawn-overlay hidden">
+          <div class="respawn-card">
+            <div class="respawn-title">ELIMINATED!</div>
+            <div class="respawn-timer" id="respawn-timer-text">Respawning in 4s...</div>
+          </div>
+        </div>
+
+        <!-- Bottom HUD Controls (Desktop Super Button + Touch Joysticks) -->
+        <div class="hud-bottom-controls">
+          <div id="touch-move-zone" class="touch-joystick-zone left-zone">
+            <div class="joystick-base" id="move-joy-base">
+              <div class="joystick-knob" id="move-joy-knob"></div>
+            </div>
+          </div>
+
+          <div class="hud-action-buttons">
+            <button id="hud-autoaim-btn" class="action-circle-btn autoaim-btn" title="Auto-Aim (Space)">
+              <span>🎯</span>
+              <small>AUTO</small>
+            </button>
+            <button id="hud-super-btn" class="action-circle-btn super-btn" title="Super (Q / Right Click)">
+              <div class="super-ring-fill" id="super-ring-fill"></div>
+              <span class="super-icon">💀</span>
+              <small id="super-pct">0%</small>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODALS -->
+      <!-- Brawler Selection & Upgrade Modal -->
+      <div id="brawlers-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2>BRAWLERS</h2>
+            <div class="modal-coins">🪙 <span id="modal-coins-count">250</span></div>
+            <button class="modal-close" data-close="brawlers-modal">✕</button>
+          </div>
+          <div class="brawlers-grid" id="brawlers-grid"></div>
+        </div>
+      </div>
+
+      <!-- Mode Selection Modal -->
+      <div id="modes-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2>SELECT EVENT</h2>
+            <button class="modal-close" data-close="modes-modal">✕</button>
+          </div>
+          <div class="modes-grid" id="modes-grid"></div>
+        </div>
+      </div>
+
+      <!-- Temu Drop Modal -->
+      <div id="drop-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>TEMU DROP</h2>
+            <button class="modal-close" data-close="drop-modal">✕</button>
+          </div>
+          <div class="drop-body">
+            <div class="drop-star" id="drop-star">⭐</div>
+            <div class="drop-tier" id="drop-tier">TAP TO OPEN!</div>
+            <div class="drop-reward" id="drop-reward">Costs 100 🪙 • Chance to unlock Brawlers!</div>
+            <button id="open-drop-confirm-btn" class="play-btn small-play-btn">OPEN (100 🪙)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls Modal -->
+      <div id="controls-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>HOW TO PLAY</h2>
+            <button class="modal-close" data-close="controls-modal">✕</button>
+          </div>
+          <div class="controls-body">
+            <p><strong>Move:</strong> W A S D or Arrow Keys (or Left Touch Joystick)</p>
+            <p><strong>Aim &amp; Shoot:</strong> Aim with Mouse + Left Click</p>
+            <p><strong>Auto-Aim:</strong> Press <kbd>Space</kbd> or tap 🎯 AUTO</p>
+            <p><strong>Super Ability:</strong> Right Click, press <kbd>Q</kbd>/<kbd>E</kbd>, or click the yellow Super button when 100% charged!</p>
+            <p><strong>Bush Stealth:</strong> Hide in bushes to become invisible to distant enemies. Stop fighting for 3s to auto-heal!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- End of Match Modal -->
+      <div id="result-modal" class="modal hidden">
+        <div class="modal-card modal-compact result-card">
+          <div class="result-banner" id="result-banner">VICTORY!</div>
+          <div class="result-star-player" id="result-star-player">⭐ STAR PLAYER: TEMU PRO</div>
+          <div class="result-rewards">
+            <div class="reward-pill trophy-reward" id="result-trophies">+8 🏆</div>
+            <div class="reward-pill coin-reward" id="result-coins">+85 🪙</div>
+          </div>
+          <div class="result-stats" id="result-stats"></div>
+          <div class="result-actions">
+            <button id="play-again-btn" class="play-btn small-play-btn">PLAY AGAIN</button>
+            <button id="back-lobby-btn" class="rail-btn rail-blue compact-btn">LOBBY</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
