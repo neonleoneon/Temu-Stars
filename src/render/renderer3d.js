@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TILE_SIZE } from '../data/maps.js';
 import { isEntityVisibleTo } from '../engine/collision.js';
-import { animateBrawlerModel, buildBrawlerModel, toonMat } from './brawlerModels3d.js';
+import { animateBrawlerModel, buildBearModel, buildBrawlerModel, toonMat } from './brawlerModels3d.js';
 
 const S = 1 / TILE_SIZE; // 1 Three.js world unit = 1 map tile (48px)
 
@@ -12,7 +12,6 @@ function createGroundTexture(theme, isBrawlBall) {
   c.height = size;
   const ctx = c.getContext('2d');
 
-  // 2x2 subtle paver / turf checkerboard
   const half = size / 2;
   ctx.fillStyle = theme.groundA;
   ctx.fillRect(0, 0, size, size);
@@ -20,7 +19,6 @@ function createGroundTexture(theme, isBrawlBall) {
   ctx.fillRect(half, 0, half, half);
   ctx.fillRect(0, half, half, half);
 
-  // Subtle tile border lines & organic speckles
   ctx.strokeStyle = isBrawlBall ? 'rgba(255,255,255,0.08)' : 'rgba(90,50,15,0.12)';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, half - 4, half - 4);
@@ -33,6 +31,35 @@ function createGroundTexture(theme, isBrawlBall) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function buildSafeModel(team) {
+  const g = new THREE.Group();
+  const bodyColor = team === 0 ? 0x2e86de : 0xc0392b;
+  const metalMat = toonMat(0x576574);
+  const goldMat = toonMat(0xffdd00);
+  const teamMat = toonMat(bodyColor);
+
+  const vault = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.35, 1.25), metalMat);
+  vault.position.y = 0.675;
+  vault.castShadow = true;
+  vault.receiveShadow = true;
+  g.add(vault);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.28, 1.29), teamMat);
+  stripe.position.y = 1.22;
+  g.add(stripe);
+
+  // Golden bank vault wheel on front
+  const dial = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.065, 8, 18), goldMat);
+  dial.position.set(0, 0.68, 0.65);
+  g.add(dial);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), goldMat);
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(0, 0.68, 0.65);
+  g.add(hub);
+
+  return g;
 }
 
 export class GameRenderer3D {
@@ -54,21 +81,18 @@ export class GameRenderer3D {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x16243a);
 
-    // Authentic Brawl Stars tilted 3/4 overhead Perspective Camera
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 120);
     this.camTarget = new THREE.Vector3();
     this.shake = 0;
 
-    // Raycaster for exact mouse -> ground-plane aiming
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.rayHit = new THREE.Vector3();
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4d70, 1.05);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4d70, 1.08);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5dc, 1.45);
+    this.sunLight = new THREE.DirectionalLight(0xfff5dc, 1.48);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 2;
@@ -81,17 +105,18 @@ export class GameRenderer3D {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Dynamic registries
     this.mapBuilt = false;
-    this.wallMeshes = new Map(); // "r,c" -> Mesh/Group
-    this.bushMeshes = []; // { r, c, wx, wz, group, mat }
-    this.brawlerEntries = new Map(); // brawler.id -> { rig, ringMesh, superRingMesh, invulnMesh }
-    this.crateMeshes = new Map(); // crate.id -> Group
-    this.pickupMeshes = new Map(); // pickup.id -> Group
-    this.projectileMeshes = new Map(); // proj.id -> Mesh
-    this.lobbedMeshes = new Map(); // lob.id -> { proj, ring }
-    this.puddleMeshes = new Map(); // puddle.id -> Mesh
-    this.particleMeshes = [];
+    this.wallMeshes = new Map();
+    this.bushMeshes = [];
+    this.brawlerEntries = new Map();
+    this.petMeshes = new Map();
+    this.safeMeshes = new Map();
+    this.crateMeshes = new Map();
+    this.pickupMeshes = new Map();
+    this.projectileMeshes = new Map();
+    this.lobbedMeshes = new Map();
+    this.puddleMeshes = new Map();
+    this.particlePool = [];
     this.ballMesh = null;
     this.gemMineMesh = null;
     this.poisonGroup = null;
@@ -122,10 +147,6 @@ export class GameRenderer3D {
     return { w, h };
   }
 
-  /**
-   * Projects a screen pixel (clientX, clientY) onto the 3D arena floor (y=0)
-   * and returns simulation pixel coordinates { x, y }.
-   */
   screenToWorld(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -143,7 +164,6 @@ export class GameRenderer3D {
     const theme = engine.mode.theme;
     const isBrawlBall = engine.mode.id === 'brawl_ball';
 
-    // 1. Arena Floor
     const tex = createGroundTexture(theme, isBrawlBall);
     tex.repeat.set(map.cols / 2, map.rows / 2);
     const floorGeo = new THREE.PlaneGeometry(map.cols, map.rows);
@@ -154,7 +174,6 @@ export class GameRenderer3D {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Brawl Ball Pitch White Lines & 3D Goals
     if (isBrawlBall) {
       const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
       const midLine = new THREE.Mesh(new THREE.PlaneGeometry(map.cols - 2, 0.1), lineMat);
@@ -168,7 +187,6 @@ export class GameRenderer3D {
       this.scene.add(circle);
     }
 
-    // Shared materials
     const wallTopMat = toonMat(theme.wallTop);
     const borderMat = toonMat(0x4b5c6b);
     const crateWoodMat = toonMat(0xb07d4b);
@@ -207,7 +225,6 @@ export class GameRenderer3D {
           base.receiveShadow = true;
           g.add(base);
 
-          // Decorative bevel cap on top of cover
           const cap = new THREE.Mesh(
             new THREE.BoxGeometry(0.84, 0.14, 0.84),
             toonMat(useCrate ? 0xd29c64 : 0xa67648)
@@ -251,7 +268,6 @@ export class GameRenderer3D {
       }
     }
 
-    // Gem Mine 3D pit
     if (map.gemMine) {
       const g = new THREE.Group();
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.14, 10, 20), toonMat(0x6c3483));
@@ -269,7 +285,17 @@ export class GameRenderer3D {
       this.gemMineMesh = g;
     }
 
-    // Brawl Ball 3D Ball
+    // 3D Heist Safes!
+    if (engine.safes) {
+      for (const team of [0, 1]) {
+        const sObj = engine.safes[team];
+        const safeModel = buildSafeModel(team);
+        safeModel.position.set(sObj.x * S, 0, sObj.y * S);
+        this.scene.add(safeModel);
+        this.safeMeshes.set(team, safeModel);
+      }
+    }
+
     if (engine.ball) {
       const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), toonMat(0xffffff));
       ball.castShadow = true;
@@ -277,10 +303,14 @@ export class GameRenderer3D {
       this.ballMesh = ball;
     }
 
-    // Showdown Poison Cloud walls
-    if (engine.mode.isSolo) {
+    if (engine.mode.isSolo || engine.mode.id === 'knockout') {
       this.poisonGroup = new THREE.Group();
-      const pMat = new THREE.MeshBasicMaterial({ color: 0x20bf6b, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+      const pMat = new THREE.MeshBasicMaterial({
+        color: 0x20bf6b,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+      });
       this.poisonStrips = [];
       for (let i = 0; i < 4; i++) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1.4, 1), pMat);
@@ -292,7 +322,6 @@ export class GameRenderer3D {
       this.scene.add(this.poisonGroup);
     }
 
-    // Center camera initially on player
     this.camTarget.set(engine.player.x * S, 0, engine.player.y * S);
   }
 
@@ -322,14 +351,31 @@ export class GameRenderer3D {
     superRingMesh.visible = false;
     this.scene.add(superRingMesh);
 
+    // Purple Hypercharge flame ring!
+    const hyperRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.92, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe056fd, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    );
+    hyperRingMesh.rotation.x = -Math.PI / 2;
+    hyperRingMesh.position.y = 0.06;
+    hyperRingMesh.visible = false;
+    this.scene.add(hyperRingMesh);
+
     const invulnMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.82, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0x82ccdd, transparent: true, opacity: 0.28, wireframe: false })
+      new THREE.SphereGeometry(0.84, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0x82ccdd, transparent: true, opacity: 0.28 })
     );
     invulnMesh.visible = false;
     this.scene.add(invulnMesh);
 
-    const entry = { rig, ringMesh, superRingMesh, invulnMesh };
+    const shieldMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.8, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0x2ecc71, transparent: true, opacity: 0.26, wireframe: true })
+    );
+    shieldMesh.visible = false;
+    this.scene.add(shieldMesh);
+
+    const entry = { rig, ringMesh, superRingMesh, hyperRingMesh, invulnMesh, shieldMesh };
     this.brawlerEntries.set(b.id, entry);
     return entry;
   }
@@ -338,7 +384,7 @@ export class GameRenderer3D {
     const map = engine.map;
     const player = engine.player;
 
-    // 1. Sync destroyed walls & bushes
+    // 1. Destroyed walls & swaying bushes
     for (const [key, mesh] of this.wallMeshes.entries()) {
       const [r, c] = key.split(',').map(Number);
       if (map.tiles[r][c] !== '#') {
@@ -361,14 +407,16 @@ export class GameRenderer3D {
       bm.group.scale.y = 1 + Math.sin(engine.time * 2.5 + bm.c + bm.r) * 0.04;
     }
 
-    // 2. Sync Brawlers
+    // 2. Brawlers
     for (const b of engine.brawlers) {
       const entry = this._ensureBrawlerEntry(b, player.team);
       const visible = b.alive && isEntityVisibleTo(map, player, b);
       entry.rig.root.visible = visible;
       entry.ringMesh.visible = visible && !b.leapState;
       entry.superRingMesh.visible = visible && !b.leapState && b.superCharge >= 1;
+      entry.hyperRingMesh.visible = visible && !b.leapState && b.hyperchargeTimer > 0;
       entry.invulnMesh.visible = visible && b.invulnTimer > 0;
+      entry.shieldMesh.visible = visible && b.shieldTimer > 0;
 
       if (!visible) continue;
 
@@ -381,7 +429,6 @@ export class GameRenderer3D {
       }
 
       entry.rig.root.position.set(wx, jumpY, wz);
-      // Map 2D angle (0 = +X, PI/2 = +Z) to Three.js Y rotation (model faces +Z)
       entry.rig.root.rotation.y = Math.atan2(Math.cos(b.angle), Math.sin(b.angle));
 
       const speedRatio = Math.hypot(b.vx, b.vy) / (b.def.speed || 240);
@@ -389,21 +436,66 @@ export class GameRenderer3D {
         time: engine.time,
         speedRatio,
         hitFlash: b.hitFlash > 0,
+        poisoned: b.poisonTicks > 0,
+        invisible: b.invisibleTimer > 0,
+        attackRecoil: b.attackRecoil || 0,
         isLobby: false,
       });
 
       entry.ringMesh.position.set(wx, 0.04, wz);
       if (entry.superRingMesh.visible) {
         entry.superRingMesh.position.set(wx, 0.05, wz);
-        const pulse = 1 + Math.sin(engine.time * 10) * 0.08;
-        entry.superRingMesh.scale.setScalar(pulse);
+        entry.superRingMesh.scale.setScalar(1 + Math.sin(engine.time * 10) * 0.08);
+      }
+      if (entry.hyperRingMesh.visible) {
+        entry.hyperRingMesh.position.set(wx, 0.06, wz);
+        entry.hyperRingMesh.scale.setScalar(1.05 + Math.sin(engine.time * 16) * 0.12);
       }
       if (entry.invulnMesh.visible) {
         entry.invulnMesh.position.set(wx, jumpY + 0.65, wz);
       }
+      if (entry.shieldMesh.visible) {
+        entry.shieldMesh.position.set(wx, jumpY + 0.65, wz);
+        entry.shieldMesh.rotation.y = engine.time * 3;
+      }
     }
 
-    // 3. Sync Crates (Showdown)
+    // 3. Pets (Nita's Bruce the Bear!)
+    const activePetIds = new Set();
+    for (const pet of engine.pets) {
+      if (pet.hp <= 0) continue;
+      activePetIds.add(pet.id);
+      let m = this.petMeshes.get(pet.id);
+      if (!m) {
+        m = buildBearModel(pet.team === player.team);
+        this.scene.add(m);
+        this.petMeshes.set(pet.id, m);
+      }
+      const bob = Math.abs(Math.sin(engine.time * 10)) * (Math.hypot(pet.vx, pet.vy) > 10 ? 0.12 : 0.02);
+      m.position.set(pet.x * S, bob, pet.y * S);
+      m.rotation.y = Math.atan2(Math.cos(pet.angle), Math.sin(pet.angle));
+      m.scale.setScalar(pet.hitFlash > 0 ? 0.82 : 0.75);
+    }
+    for (const [id, m] of this.petMeshes.entries()) {
+      if (!activePetIds.has(id)) {
+        this.scene.remove(m);
+        this.petMeshes.delete(id);
+      }
+    }
+
+    // 4. Heist Safes hit reaction
+    if (engine.safes) {
+      for (const team of [0, 1]) {
+        const sObj = engine.safes[team];
+        const sm = this.safeMeshes.get(team);
+        if (sm) {
+          sm.visible = sObj.hp > 0;
+          sm.scale.setScalar(sObj.hitFlash > 0 ? 1.07 : 1.0);
+        }
+      }
+    }
+
+    // 5. Showdown Crates
     const activeCrateIds = new Set();
     for (const crate of engine.crates) {
       if (crate.hp <= 0) continue;
@@ -432,7 +524,7 @@ export class GameRenderer3D {
       }
     }
 
-    // 4. Sync Pickups (Gems, Power Cubes, Bounty Star)
+    // 6. Pickups
     const activePickupIds = new Set();
     for (const pk of engine.pickups) {
       activePickupIds.add(pk.id);
@@ -459,18 +551,15 @@ export class GameRenderer3D {
       }
     }
 
-    // 5. Sync Projectiles
+    // 7. Projectiles
     const activeProjIds = new Set();
     for (const p of engine.projectiles) {
       activeProjIds.add(p.id);
       let m = this.projectileMeshes.get(p.id);
       if (!m) {
         const rad = Math.max(0.11, p.radius * S);
-        m = new THREE.Mesh(
-          new THREE.SphereGeometry(rad, 10, 8),
-          new THREE.MeshBasicMaterial({ color: p.color })
-        );
-        m.scale.set(1.4, 0.9, 0.9);
+        m = new THREE.Mesh(new THREE.SphereGeometry(rad, 10, 8), new THREE.MeshBasicMaterial({ color: p.color }));
+        m.scale.set(1.45, 0.85, 0.85);
         this.scene.add(m);
         this.projectileMeshes.set(p.id, m);
       }
@@ -484,7 +573,7 @@ export class GameRenderer3D {
       }
     }
 
-    // 6. Sync Lobbed Attacks
+    // 8. Lobbed Attacks
     const activeLobIds = new Set();
     for (const l of engine.lobbed) {
       activeLobIds.add(l.id);
@@ -511,8 +600,7 @@ export class GameRenderer3D {
         this.lobbedMeshes.set(l.id, obj);
       }
       const p = Math.min(1, l.t / l.duration);
-      const arcY = 0.5 + Math.sin(p * Math.PI) * 2.8;
-      obj.proj.position.set(l.x * S, arcY, l.y * S);
+      obj.proj.position.set(l.x * S, 0.5 + Math.sin(p * Math.PI) * 2.8, l.y * S);
       obj.proj.rotation.x += 0.2;
     }
     for (const [id, obj] of this.lobbedMeshes.entries()) {
@@ -522,7 +610,7 @@ export class GameRenderer3D {
       }
     }
 
-    // 7. Sync Puddles
+    // 9. Puddles
     const activePuddleIds = new Set();
     for (const pd of engine.puddles) {
       activePuddleIds.add(pd.id);
@@ -546,21 +634,43 @@ export class GameRenderer3D {
       }
     }
 
-    // 8. Sync Brawl Ball
+    // 10. 3D Particles (pooled spheres for smooth explosions & debris)
+    while (this.particlePool.length < engine.particles.length) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 7, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })
+      );
+      this.scene.add(m);
+      this.particlePool.push(m);
+    }
+    for (let i = 0; i < this.particlePool.length; i++) {
+      const m = this.particlePool[i];
+      if (i < engine.particles.length) {
+        const pt = engine.particles[i];
+        m.visible = true;
+        m.position.set(pt.x * S, 0.45 + (1 - pt.life / pt.maxLife) * 0.5, pt.y * S);
+        m.scale.setScalar((pt.radius / 8) * Math.max(0.2, pt.life / pt.maxLife));
+        m.material.color.set(pt.color);
+        m.material.opacity = Math.max(0, pt.life / pt.maxLife);
+      } else {
+        m.visible = false;
+      }
+    }
+
+    // 11. Brawl Ball
     if (engine.ball && this.ballMesh) {
       this.ballMesh.position.set(engine.ball.x * S, 0.34, engine.ball.y * S);
       this.ballMesh.rotation.x += engine.ball.vy * 0.0008;
       this.ballMesh.rotation.z -= engine.ball.vx * 0.0008;
     }
 
-    // 9. Sync Showdown Poison Cloud
-    if (this.poisonGroup && engine.mode.isSolo) {
+    // 12. Poison Cloud (Showdown & Knockout)
+    if (this.poisonGroup) {
       if (engine.poisonInset > 0) {
         this.poisonGroup.visible = true;
         const inset = engine.poisonInset + 1;
         const w = map.cols;
         const h = map.rows;
-        // Top, Bottom, Left, Right slabs
         this.poisonStrips[0].scale.set(w, 1, inset);
         this.poisonStrips[0].position.set(w / 2, 0.7, inset / 2);
         this.poisonStrips[1].scale.set(w, 1, inset);
@@ -574,7 +684,7 @@ export class GameRenderer3D {
       }
     }
 
-    // 10. Sync 3D Aim Reticle
+    // 13. 3D Aim Reticle
     this._syncAimReticle(player, aimInfo);
   }
 
@@ -592,14 +702,21 @@ export class GameRenderer3D {
 
       const range = (cfg.range || 300) * S;
       const color = aimInfo.isSuper ? 0xffdd00 : 0xffffff;
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, side: THREE.DoubleSide });
 
       if (cfg.type === 'spread' || cfg.type === 'heal_wave') {
         const spread = cfg.spreadAngle || 0.5;
         const geo = new THREE.CircleGeometry(range, 20, -spread / 2, spread);
         this._aimMesh = new THREE.Mesh(geo, mat);
         this._aimMesh.rotation.x = -Math.PI / 2;
-      } else if (cfg.type === 'lob' || cfg.type === 'lob_barrage' || cfg.type === 'leap' || cfg.type === 'leap_bombs') {
+      } else if (
+        cfg.type === 'lob' ||
+        cfg.type === 'lob_barrage' ||
+        cfg.type === 'leap' ||
+        cfg.type === 'leap_bombs' ||
+        cfg.type === 'leap_daggers' ||
+        cfg.type === 'summon_bear'
+      ) {
         const aoe = (cfg.aoeRadius || 72) * S;
         const geo = new THREE.CircleGeometry(aoe, 24);
         this._aimMesh = new THREE.Mesh(geo, mat);
@@ -614,9 +731,16 @@ export class GameRenderer3D {
       this.aimGroup.add(this._aimMesh);
     }
 
-    const cfgType = cfg.type;
-    if (cfgType === 'lob' || cfgType === 'lob_barrage' || cfgType === 'leap' || cfgType === 'leap_bombs') {
-      const dist = Math.min(cfg.range, Math.max(50, aimInfo.dist || cfg.range * 0.75)) * S;
+    const t = cfg.type;
+    if (
+      t === 'lob' ||
+      t === 'lob_barrage' ||
+      t === 'leap' ||
+      t === 'leap_bombs' ||
+      t === 'leap_daggers' ||
+      t === 'summon_bear'
+    ) {
+      const dist = Math.min(cfg.range || 300, Math.max(50, aimInfo.dist || (cfg.range || 300) * 0.75)) * S;
       this.aimGroup.position.set(
         player.x * S + Math.cos(aimInfo.angle) * dist,
         0.06,
@@ -643,7 +767,7 @@ export class GameRenderer3D {
     ctx.clearRect(0, 0, w, h);
     const player = engine.player;
 
-    // 1. Brawler Nameplates, HP Bars, 3-Slot Ammo Bars, Item Badges
+    // 1. Brawlers: Nameplates, HP Bars, 3-Slot Ammo Bars, Badges, Emote Pins
     for (const b of engine.brawlers) {
       if (!b.alive || !isEntityVisibleTo(engine.map, player, b)) continue;
 
@@ -656,10 +780,9 @@ export class GameRenderer3D {
       if (!pos.inFront) continue;
 
       const isAlly = b.team === player.team;
-      const barW = 54;
+      const barW = 56;
       const barY = pos.y;
 
-      // Nameplate
       ctx.font = '800 12px "Fredoka", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 3.5;
@@ -668,7 +791,6 @@ export class GameRenderer3D {
       ctx.fillStyle = b.isPlayer ? '#ffe135' : isAlly ? '#a2ff96' : '#ff9f9f';
       ctx.fillText(b.name, pos.x, barY - 5);
 
-      // HP Bar
       const hpRatio = Math.max(0, b.hp / b.maxHp);
       ctx.fillStyle = '#111';
       ctx.beginPath();
@@ -686,7 +808,6 @@ export class GameRenderer3D {
       ctx.strokeText(`${b.hp}`, pos.x, barY + 9);
       ctx.fillText(`${b.hp}`, pos.x, barY + 9);
 
-      // 3-Slot Orange Ammo Bar under HP (player)
       if (b.isPlayer) {
         const slotW = (barW - 4) / 3;
         for (let s = 0; s < 3; s++) {
@@ -700,7 +821,7 @@ export class GameRenderer3D {
         }
       }
 
-      // Mode badges (Gems / Power Cubes / Bounty Stars)
+      // Mode badges
       let badge = '';
       let badgeColor = '#fff';
       if (b.gems > 0) {
@@ -721,9 +842,64 @@ export class GameRenderer3D {
         ctx.fillStyle = badgeColor;
         ctx.fillText(badge, pos.x, barY - 20);
       }
+
+      // Authentic Brawl Stars Speech-Bubble Emote Pin!
+      if (b.activePin) {
+        const pinX = pos.x + 34;
+        const pinY = barY - 26;
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(pinX - 18, pinY - 18, 36, 32, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.activePin.emoji, pinX, pinY - 1);
+        ctx.restore();
+      }
     }
 
-    // 2. Crate HP bars (Showdown)
+    // 2. Pets (Bruce the Bear) HP bars
+    for (const pet of engine.pets) {
+      if (pet.hp <= 0) continue;
+      const pos = this._project(pet.x * S, 1.7, pet.y * S, w, h);
+      if (!pos.inFront) continue;
+      const bw = 46;
+      ctx.fillStyle = '#111';
+      ctx.fillRect(pos.x - bw / 2 - 1, pos.y, bw + 2, 9);
+      ctx.fillStyle = pet.team === player.team ? '#26de81' : '#ff4757';
+      ctx.fillRect(pos.x - bw / 2, pos.y + 1, bw * (pet.hp / pet.maxHp), 7);
+    }
+
+    // 3. Heist Safes HP bars
+    if (engine.safes) {
+      for (const team of [0, 1]) {
+        const sObj = engine.safes[team];
+        if (sObj.hp <= 0) continue;
+        const pos = this._project(sObj.x * S, 1.85, sObj.y * S, w, h);
+        if (!pos.inFront) continue;
+        const bw = 72;
+        const pct = Math.ceil((sObj.hp / sObj.maxHp) * 100);
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.roundRect(pos.x - bw / 2 - 2, pos.y, bw + 4, 14, 5);
+        ctx.fill();
+        ctx.fillStyle = team === 0 ? '#2e86de' : '#ee5253';
+        ctx.beginPath();
+        ctx.roundRect(pos.x - bw / 2, pos.y + 2, bw * (sObj.hp / sObj.maxHp), 10, 4);
+        ctx.fill();
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(`🔐 ${pct}%`, pos.x, pos.y + 10);
+      }
+    }
+
+    // 4. Showdown Crate HP bars
     for (const crate of engine.crates) {
       if (crate.hp <= 0 || crate.hp >= crate.maxHp) continue;
       const pos = this._project(crate.x * S, 1.15, crate.y * S, w, h);
@@ -735,7 +911,7 @@ export class GameRenderer3D {
       ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 1, (bw - 2) * (crate.hp / crate.maxHp), 5);
     }
 
-    // 3. Floating Damage / Heal Numbers
+    // 5. Floating Damage / Heal / Status Numbers
     for (const ft of engine.floatingTexts) {
       const pos = this._project(ft.x * S, 1.9, ft.y * S, w, h);
       if (!pos.inFront) continue;
@@ -760,7 +936,6 @@ export class GameRenderer3D {
     const { w, h } = this.resize();
     const player = engine.player;
 
-    // Smoothly track player with authentic Brawl Stars tilted 3D camera
     const targetX = player.x * S;
     const targetZ = player.y * S;
     this.camTarget.x += (targetX - this.camTarget.x) * 0.14;
@@ -776,13 +951,11 @@ export class GameRenderer3D {
       this.shake = 0;
     }
 
-    // Slightly closer camera on landscape phones for chunky visibility
     const camHeight = h < 500 ? 12.2 : 14.5;
     const camBack = h < 500 ? 7.6 : 9.2;
     this.camera.position.set(this.camTarget.x + shakeX, camHeight, this.camTarget.z + camBack + shakeZ);
     this.camera.lookAt(this.camTarget.x, 0.2, this.camTarget.z);
 
-    // Move directional sunlight with camera so shadows stay sharp around player
     this.sunLight.position.set(this.camTarget.x + 8, 18, this.camTarget.z + 10);
     this.sunLight.target.position.set(this.camTarget.x, 0, this.camTarget.z);
 

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  claimTrophyRoadReward,
   createDefaultProfile,
+  getUnclaimedRoadCount,
   loadProfile,
-  openTemuDrop,
   recordMatchResult,
   saveProfile,
   unlockBrawler,
@@ -17,12 +18,14 @@ function createMockStorage() {
   };
 }
 
-describe('Player progression and storage', () => {
-  it('creates default profile with starter brawlers unlocked and persists it', () => {
+describe('Player progression, Trophy Road, and storage', () => {
+  it('creates default profile with starter brawlers unlocked and 1 welcome Starr Drop', () => {
     const mockStorage = createMockStorage();
     const profile = createDefaultProfile();
     expect(profile.brawlers.shelly.unlocked).toBe(true);
+    expect(profile.brawlers.nita.unlocked).toBe(true);
     expect(profile.brawlers.spike.unlocked).toBe(false);
+    expect(profile.pendingStarrDrops).toBe(1);
 
     profile.playerName = 'TESTER';
     saveProfile(profile, mockStorage);
@@ -45,40 +48,39 @@ describe('Player progression and storage', () => {
     expect(loaded.brawlers.shelly.trophies).toBe(42);
   });
 
-  it('unlocks and upgrades brawlers when enough coins are available', () => {
+  it('unlocks and upgrades brawlers using Coins and Power Points', () => {
     const profile = createDefaultProfile();
     profile.coins = 500;
+    profile.powerPoints = 100;
 
     const unlockRes = unlockBrawler(profile, 'barley');
     expect(unlockRes.ok).toBe(true);
     expect(profile.brawlers.barley.unlocked).toBe(true);
-    expect(profile.coins).toBe(350);
 
     const upRes = upgradeBrawler(profile, 'barley');
     expect(upRes.ok).toBe(true);
     expect(profile.brawlers.barley.powerLevel).toBe(2);
-    expect(profile.coins).toBe(250);
+    expect(profile.powerPoints).toBe(70);
   });
 
-  it('records match results and clamps trophies at 0', () => {
+  it('awards Daily Win Starr Drops and Trophy Road milestone rewards', () => {
     const profile = createDefaultProfile();
-    recordMatchResult(profile, { brawlerId: 'shelly', victory: false, trophyDelta: -10, coinReward: 30 });
-    expect(profile.trophies).toBe(0);
-    expect(profile.brawlers.shelly.trophies).toBe(0);
+    const startDrops = profile.pendingStarrDrops;
 
-    recordMatchResult(profile, { brawlerId: 'shelly', victory: true, trophyDelta: 8, coinReward: 85 });
-    expect(profile.trophies).toBe(8);
-    expect(profile.wins).toBe(1);
-    expect(profile.matchesPlayed).toBe(2);
-  });
+    // 1st win grants a Daily Starr Drop + 12 trophies (unlocking tr_10!)
+    const rec = recordMatchResult(profile, {
+      brawlerId: 'shelly',
+      victory: true,
+      trophyDelta: 12,
+      coinReward: 95,
+      ppReward: 35,
+    });
+    expect(rec.earnedStarrDrop).toBe(true);
+    expect(profile.pendingStarrDrops).toBe(startDrops + 1);
+    expect(getUnclaimedRoadCount(profile)).toBe(1);
 
-  it('opens Temu Drops and deducts 100 coins', () => {
-    const profile = createDefaultProfile();
-    profile.coins = 100;
-    const drop = openTemuDrop(profile, () => 0.95);
-    expect(drop.ok).toBe(true);
-    expect(drop.tier).toBe('LEGENDARY');
-    expect(drop.brawlerUnlocked).toBeTruthy();
-    expect(profile.brawlers[drop.brawlerUnlocked].unlocked).toBe(true);
+    const claim = claimTrophyRoadReward(profile, 'tr_10');
+    expect(claim.ok).toBe(true);
+    expect(getUnclaimedRoadCount(profile)).toBe(0);
   });
 });

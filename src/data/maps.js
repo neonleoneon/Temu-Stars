@@ -13,6 +13,8 @@ export const TILE_SIZE = 48;
 // 'O' = brawl ball spawn / bounty center star
 // '1' = blue goal zone (top)
 // '2' = red goal zone (bottom)
+// 'A' = blue safe (Heist)
+// 'Z' = red safe (Heist)
 
 export const GAME_MODES = [
   {
@@ -211,6 +213,96 @@ export const GAME_MODES = [
       'XXXXXXXXXXXXXXXXXXXXX',
     ],
   },
+  {
+    id: 'heist',
+    name: 'HEIST',
+    subtitle: '3v3 • Safe Zone',
+    color: '#8e44ad',
+    accent: '#ff6b81',
+    icon: '🔐',
+    description: 'Crack open the enemy team Safe while defending your own! First team to destroy the enemy Safe wins!',
+    teamSize: 3,
+    isSolo: false,
+    matchDuration: 150,
+    theme: {
+      groundA: '#c88c55',
+      groundB: '#bc804a',
+      wallTop: '#785130',
+      wallSide: '#4f331c',
+      bush: '#3e8e41',
+      bushLight: '#58b35b',
+      water: '#29b6f6',
+    },
+    grid: [
+      'XXXXXXXXXXXXXXXXXXXXX',
+      'X.......S.S.S.......X',
+      'X.........A.........X',
+      'X..BB..##...##..BB..X',
+      'X..BB...........BB..X',
+      'X.....##.....##.....X',
+      'X..WW...........WW..X',
+      'X..WW..BB...BB..WW..X',
+      'X......BB.#.BB......X',
+      'X..##...........##..X',
+      'X.........#.........X',
+      'X....BB.......BB....X',
+      'X.........#.........X',
+      'X..##...........##..X',
+      'X......BB.#.BB......X',
+      'X..WW..BB...BB..WW..X',
+      'X..WW...........WW..X',
+      'X.....##.....##.....X',
+      'X..BB...........BB..X',
+      'X..BB..##...##..BB..X',
+      'X.........Z.........X',
+      'X.......E.E.E.......X',
+      'XXXXXXXXXXXXXXXXXXXXX',
+    ],
+  },
+  {
+    id: 'knockout',
+    name: 'KNOCKOUT',
+    subtitle: '3v3 • Goldarm Gulch',
+    color: '#e67e22',
+    accent: '#ff9f43',
+    icon: '💀',
+    description: 'Best-of-3 elimination rounds! Defeated brawlers stay out until the next round. First team to 2 round wins!',
+    teamSize: 3,
+    isSolo: false,
+    matchDuration: 60,
+    theme: {
+      groundA: '#dba25e',
+      groundB: '#cf9552',
+      wallTop: '#935116',
+      wallSide: '#5e320b',
+      bush: '#398e3d',
+      bushLight: '#53b857',
+      water: '#29b6f6',
+    },
+    grid: [
+      'XXXXXXXXXXXXXXXXXXXXX',
+      'X.......S.S.S.......X',
+      'X..BB...........BB..X',
+      'X.....##.....##.....X',
+      'X..##....###....##..X',
+      'X.......BB.BB.......X',
+      'X..BB...BB.BB...BB..X',
+      'X..BB...........BB..X',
+      'X.....##.....##.....X',
+      'X..WW....#.#....WW..X',
+      'X...................X',
+      'X..WW....#.#....WW..X',
+      'X.....##.....##.....X',
+      'X..BB...........BB..X',
+      'X..BB...BB.BB...BB..X',
+      'X.......BB.BB.......X',
+      'X..##....###....##..X',
+      'X.....##.....##.....X',
+      'X..BB...........BB..X',
+      'X.......E.E.E.......X',
+      'XXXXXXXXXXXXXXXXXXXXX',
+    ],
+  },
 ];
 
 export function getModeById(id) {
@@ -226,6 +318,8 @@ export function parseMap(mode) {
   const crates = [];
   let gemMine = null;
   let centerObj = null;
+  let blueSafe = null;
+  let redSafe = null;
 
   for (let r = 0; r < rows; r++) {
     const row = [];
@@ -249,6 +343,12 @@ export function parseMap(mode) {
       } else if (ch === 'C') {
         crates.push({ x: cx, y: cy });
         row.push('.');
+      } else if (ch === 'A') {
+        blueSafe = { x: cx, y: cy };
+        row.push('.');
+      } else if (ch === 'Z') {
+        redSafe = { x: cx, y: cy };
+        row.push('.');
       } else {
         row.push(ch);
       }
@@ -267,5 +367,7 @@ export function parseMap(mode) {
     crates,
     gemMine,
     centerObj,
+    blueSafe,
+    redSafe,
   };
 }

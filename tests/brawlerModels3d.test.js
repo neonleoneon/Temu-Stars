@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { BRAWLERS } from '../src/data/brawlers.js';
-import { animateBrawlerModel, buildBrawlerModel } from '../src/render/brawlerModels3d.js';
+import { animateBrawlerModel, buildBearModel, buildBrawlerModel } from '../src/render/brawlerModels3d.js';
 
-describe('3D Brawler Models (Three.js)', () => {
-  it('constructs articulated 3D mesh rigs for all 8 real Brawl Stars brawlers', () => {
+describe('3D Brawler & Pet Models (Three.js)', () => {
+  it('constructs articulated 3D mesh rigs for all 12 real Brawl Stars brawlers + Bruce the Bear', () => {
+    expect(BRAWLERS.length).toBe(12);
     for (const b of BRAWLERS) {
       const rig = buildBrawlerModel(b.id);
       expect(rig.root).toBeTruthy();
@@ -15,9 +16,30 @@ describe('3D Brawler Models (Three.js)', () => {
       });
       expect(meshCount).toBeGreaterThanOrEqual(10);
 
-      // Ensure animation and hitFlash run cleanly without throwing
-      animateBrawlerModel(rig, { time: 1.5, speedRatio: 0.8, hitFlash: true, isLobby: false });
-      animateBrawlerModel(rig, { time: 2.0, speedRatio: 0, hitFlash: false, isLobby: true });
+      animateBrawlerModel(rig, {
+        time: 1.5,
+        speedRatio: 0.8,
+        hitFlash: true,
+        poisoned: false,
+        invisible: false,
+        attackRecoil: 0.1,
+        isLobby: false,
+      });
+      animateBrawlerModel(rig, {
+        time: 2.0,
+        speedRatio: 0,
+        hitFlash: false,
+        poisoned: true,
+        invisible: true,
+        isLobby: false,
+      });
     }
+
+    const bear = buildBearModel(true);
+    let bearMeshes = 0;
+    bear.traverse((o) => {
+      if (o.isMesh) bearMeshes++;
+    });
+    expect(bearMeshes).toBeGreaterThanOrEqual(10);
   });
 });

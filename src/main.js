@@ -1,13 +1,16 @@
 import './styles.css';
-import { BRAWLERS, getBrawlerById, getScaledStats, RARITIES } from './data/brawlers.js';
+import { BRAWLERS, getBrawlerById, getBrawlerRank, getScaledStats, RARITIES } from './data/brawlers.js';
 import { GAME_MODES, getModeById } from './data/maps.js';
 import { GameEngine } from './engine/gameEngine.js';
+import { createStarrDropSession, STARR_DROP_RARITIES, tapStarrDrop } from './engine/starrDrops.js';
 import {
+  claimTrophyRoadReward,
+  getUnclaimedRoadCount,
   getUpgradeCost,
   loadProfile,
-  openTemuDrop,
   recordMatchResult,
   saveProfile,
+  TROPHY_ROAD,
   unlockBrawler,
   upgradeBrawler,
 } from './engine/storage.js';
@@ -27,22 +30,29 @@ let animFrameId = null;
 let lastTimestamp = 0;
 let lobbyAnimTime = 0;
 let matchEndedHandled = false;
+let starrSession = null;
 
-// Input state
+// ===== SIMULTANEOUS WALK + AIM/SHOOT INPUT STATE =====
 const keys = new Set();
 const mouse = {
   screenX: 0,
   screenY: 0,
   down: false,
   rightDown: false,
-  aimSuperMode: false,
   moved: false,
 };
 let pendingAutoAim = false;
-let pendingSuperClick = false;
-const touchMove = { active: false, id: null, dx: 0, dy: 0 };
+let pendingAutoSuper = false;
+let pendingGadget = false;
+let pendingHyper = false;
+let pendingManualShot = null; // { angle, dist, isSuper }
 
-// ===== DOM ELEMENTS =====
+// Independent multi-touch sticks so left thumb walks while right thumb aims/shoots!
+const touchMove = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+const touchAttack = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
+const touchSuper = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
+
+// ===== DOM HELPERS =====
 const el = (id) => document.getElementById(id);
 
 const lobbyScreen = el('lobby-screen');
@@ -52,7 +62,6 @@ const hudOverlayCanvas = el('hud-overlay-canvas');
 const lobbyShowcaseCanvas = el('lobby-showcase-canvas');
 const lobbyShowcase3D = new LobbyShowcase3D(lobbyShowcaseCanvas);
 
-// Inject visible version everywhere
 function renderVersionBadges() {
   el('lobby-version-badge').textContent = DISPLAY_VERSION;
   el('footer-version-text').textContent = `Temu Stars ${DISPLAY_VERSION}`;
@@ -65,16 +74,28 @@ function updateLobbyUI() {
   const bState = profile.brawlers[brawler.id];
   const rarity = RARITIES[brawler.rarity] || RARITIES.starting;
   const mode = getModeById(profile.selectedModeId);
+  const rank = getBrawlerRank(bState.trophies);
 
   el('player-name').textContent = profile.playerName;
   el('total-trophies').textContent = profile.trophies;
+  el('pp-count').textContent = profile.powerPoints || 0;
   el('coins-count').textContent = profile.coins;
   el('gems-count').textContent = profile.gems;
+  el('modal-pp-count').textContent = profile.powerPoints || 0;
   el('modal-coins-count').textContent = profile.coins;
+  el('road-trophies-count').textContent = profile.trophies;
   el('sound-toggle-btn').textContent = profile.soundEnabled ? '🔊' : '🔇';
+
+  const unclaimed = getUnclaimedRoadCount(profile);
+  const notif = el('road-notif-badge');
+  notif.textContent = String(unclaimed);
+  notif.classList.toggle('hidden', unclaimed === 0);
 
   const unlockedCount = Object.values(profile.brawlers).filter((b) => b.unlocked).length;
   el('brawler-count-badge').textContent = `${unlockedCount}/${BRAWLERS.length}`;
+
+  const freeDrops = profile.pendingStarrDrops || 0;
+  el('starr-drop-badge').textContent = freeDrops > 0 ? `${freeDrops} FREE!` : '100 🪙';
 
   const rarityEl = el('selected-rarity');
   rarityEl.textContent = rarity.label;
@@ -82,10 +103,19 @@ function updateLobbyUI() {
   rarityEl.style.color = '#fff';
 
   el('selected-brawler-name').textContent = brawler.name;
+  el('selected-rank').textContent = `RANK ${rank}`;
   el('selected-power').textContent = `⚡ POWER ${bState.powerLevel}`;
   el('selected-brawler-trophies').textContent = `🏆 ${bState.trophies}`;
   el('selected-attack-name').textContent = brawler.attack.name;
   el('selected-super-name').textContent = brawler.superAbility.name;
+  el('selected-gadget-name').textContent = brawler.gadget ? brawler.gadget.name : '-';
+
+  // Daily Starr Drop win tracker
+  const dw = profile.dailyWins || 0;
+  el('daily-step-1').classList.toggle('done', dw >= 1);
+  el('daily-step-4').classList.toggle('done', dw >= 4);
+  el('daily-step-8').classList.toggle('done', dw >= 8);
+  el('daily-wins-label').textContent = `Wins toward Starr Drops: ${dw} / 8`;
 
   const modeBtn = el('mode-selector-btn');
   modeBtn.style.background = `linear-gradient(180deg, ${mode.accent}, ${mode.color})`;
@@ -97,18 +127,20 @@ function updateLobbyUI() {
 function renderBrawlersModal() {
   const grid = el('brawlers-grid');
   grid.innerHTML = '';
+  el('modal-pp-count').textContent = profile.powerPoints || 0;
   el('modal-coins-count').textContent = profile.coins;
 
   for (const b of BRAWLERS) {
     const state = profile.brawlers[b.id];
     const rarity = RARITIES[b.rarity] || RARITIES.starting;
     const stats = getScaledStats(b, state.powerLevel);
+    const rank = getBrawlerRank(state.trophies);
     const isSelected = profile.selectedBrawlerId === b.id;
 
     const card = document.createElement('div');
     card.className = `brawler-card ${isSelected ? 'selected' : ''} ${!state.unlocked ? 'locked' : ''}`;
 
-    const upgradeCost = getUpgradeCost(state.powerLevel);
+    const upCost = getUpgradeCost(state.powerLevel);
     const actionsHtml = state.unlocked
       ? `
         <button class="card-btn ${isSelected ? 'btn-selected' : 'btn-select'}" data-select="${b.id}">
@@ -116,7 +148,7 @@ function renderBrawlersModal() {
         </button>
         ${
           state.powerLevel < 11
-            ? `<button class="card-btn btn-upgrade" data-upgrade="${b.id}">UP ${upgradeCost}🪙</button>`
+            ? `<button class="card-btn btn-upgrade" data-upgrade="${b.id}">UP ${upCost.powerPoints}⚡ ${upCost.coins}🪙</button>`
             : `<button class="card-btn btn-selected" disabled>MAX</button>`
         }
       `
@@ -130,11 +162,15 @@ function renderBrawlersModal() {
       <div class="brawler-card-top">
         <div>
           <div class="brawler-card-name" style="color:${rarity.color}">${b.name}</div>
-          <div class="brawler-card-role">${b.title} • ${rarity.label}</div>
+          <div class="brawler-card-role">${b.title} • RANK ${rank}</div>
         </div>
         <span class="stat-pill power-pill">⚡${state.powerLevel}</span>
       </div>
       <div class="brawler-card-desc">${b.description}</div>
+      <div class="brawler-kit-pills">
+        <span class="kit-pill">⚡ ${b.gadget.name}</span>
+        <span class="kit-pill">⭐ ${b.starPower.name}</span>
+      </div>
       <div class="brawler-card-stats">
         <span>❤️ ${stats.maxHp}</span>
         <span>⚔️ ${stats.attackDamage}</span>
@@ -212,6 +248,148 @@ function renderModesModal() {
   }
 }
 
+function renderRoadModal() {
+  const list = el('road-list');
+  list.innerHTML = '';
+  el('road-trophies-count').textContent = profile.trophies;
+  const claimedSet = new Set(profile.claimedRoadIds || []);
+
+  for (const m of TROPHY_ROAD) {
+    const claimed = claimedSet.has(m.id);
+    const unlocked = profile.trophies >= m.trophies;
+    const item = document.createElement('div');
+    item.className = `road-item ${claimed ? 'claimed' : unlocked ? 'claimable' : ''}`;
+    item.innerHTML = `
+      <div class="road-left">
+        <span class="road-trophy-req">🏆 ${m.trophies}</span>
+        <span class="road-reward-label">${m.icon} ${m.label}</span>
+      </div>
+      <div>
+        ${
+          claimed
+            ? '<span class="stat-pill">CLAIMED ✓</span>'
+            : unlocked
+            ? `<button class="card-btn btn-selected" data-claim-road="${m.id}">CLAIM!</button>`
+            : '<span class="stat-pill" style="opacity:0.6">LOCKED</span>'
+        }
+      </div>
+    `;
+    list.appendChild(item);
+  }
+
+  list.querySelectorAll('[data-claim-road]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = claimTrophyRoadReward(profile, btn.dataset.claimRoad);
+      if (res.ok) {
+        sound.playVictory();
+        saveProfile(profile);
+        updateLobbyUI();
+        renderRoadModal();
+      }
+    });
+  });
+}
+
+// ===== AUTHENTIC 4-TAP STARR DROP SCREEN =====
+function startStarrDropFlow(useFreeFirst = true) {
+  const freeDrops = profile.pendingStarrDrops || 0;
+  let isFree = false;
+
+  if (useFreeFirst && freeDrops > 0) {
+    profile.pendingStarrDrops -= 1;
+    isFree = true;
+    saveProfile(profile);
+    updateLobbyUI();
+  } else {
+    if (profile.coins < 100) {
+      sound.playHit();
+      starrSession = null;
+      openModal('drop-modal');
+      el('starr-rarity-title').textContent = 'NEED 100 🪙';
+      el('starr-subtitle').textContent = 'WIN MATCHES FOR FREE STARR DROPS!';
+      el('starr-prompt').textContent = 'Earn free Starr Drops on 1, 4 & 8 wins!';
+      el('starr-reward-box').classList.add('hidden');
+      el('starr-pips').classList.add('hidden');
+      el('starr-drop-star-btn').classList.remove('hidden');
+      return;
+    }
+    profile.coins -= 100;
+    saveProfile(profile);
+    updateLobbyUI();
+  }
+
+  starrSession = createStarrDropSession({ free: isFree });
+  openModal('drop-modal');
+  renderStarrDropUI(false);
+}
+
+function renderStarrDropUI(justUpgraded = false) {
+  if (!starrSession) return;
+  const tier = STARR_DROP_RARITIES[starrSession.tierIndex];
+  const stage = el('starr-drop-stage');
+  stage.style.background = `radial-gradient(circle at 50% 45%, ${tier.color} 0%, ${tier.bg} 72%, #0a0f1c 100%)`;
+
+  el('starr-rarity-title').textContent = tier.label;
+  el('starr-rarity-title').style.color = '#fff';
+  el('starr-subtitle').textContent = starrSession.free ? 'FREE STARR DROP' : 'STARR DROP';
+  el('starr-svg-body').setAttribute('fill', tier.color);
+
+  const upCallout = el('starr-upgrade-callout');
+  upCallout.classList.toggle('hidden', !justUpgraded);
+
+  const pipsWrap = el('starr-pips');
+  pipsWrap.classList.toggle('hidden', starrSession.opened);
+  const pips = pipsWrap.querySelectorAll('.starr-pip');
+  pips.forEach((pip, idx) => {
+    pip.classList.toggle('active', idx < starrSession.tapsLeft);
+  });
+
+  const starBtn = el('starr-drop-star-btn');
+  const rewardBox = el('starr-reward-box');
+  const promptEl = el('starr-prompt');
+
+  if (starrSession.opened && starrSession.reward) {
+    starBtn.classList.add('hidden');
+    promptEl.classList.add('hidden');
+    rewardBox.classList.remove('hidden');
+    el('starr-reward-icon').textContent = starrSession.reward.icon;
+    el('starr-reward-title').textContent = starrSession.reward.title;
+    el('starr-reward-detail').textContent = starrSession.reward.detail;
+    const moreFree = profile.pendingStarrDrops || 0;
+    el('starr-next-btn').textContent = moreFree > 0 ? `OPEN FREE DROP (${moreFree})` : 'ANOTHER DROP (100 🪙)';
+  } else {
+    starBtn.classList.remove('hidden');
+    promptEl.classList.remove('hidden');
+    rewardBox.classList.add('hidden');
+    promptEl.textContent =
+      starrSession.tapsLeft > 0
+        ? `TAP THE STAR! (${starrSession.tapsLeft} ${starrSession.tapsLeft === 1 ? 'TAP' : 'TAPS'} LEFT)`
+        : 'FINAL TAP — TAP TO OPEN!';
+  }
+}
+
+function handleStarrDropTap() {
+  if (!starrSession || starrSession.opened) return;
+  const res = tapStarrDrop(starrSession, profile);
+  const starBtn = el('starr-drop-star-btn');
+  starBtn.classList.remove('shake', 'upgrade-burst');
+  void starBtn.offsetWidth;
+
+  if (res.opened) {
+    sound.playStarrOpen(starrSession.tierIndex);
+    saveProfile(profile);
+    updateLobbyUI();
+  } else if (res.upgraded) {
+    sound.playStarrUpgrade(starrSession.tierIndex);
+    starBtn.classList.add('upgrade-burst');
+  } else {
+    sound.playStarrTap(starrSession.tierIndex);
+    starBtn.classList.add('shake');
+  }
+
+  renderStarrDropUI(res.upgraded);
+}
+
 function openModal(id) {
   el(id).classList.remove('hidden');
 }
@@ -232,6 +410,7 @@ function startMatch() {
     playerBrawlerId: profile.selectedBrawlerId,
     playerPowerLevel: bState ? bState.powerLevel : 1,
     playerName: profile.playerName,
+    withIntro: true,
   });
   try {
     renderer = new GameRenderer3D(gameCanvas, hudOverlayCanvas);
@@ -245,14 +424,21 @@ function startMatch() {
   closeModal('result-modal');
   el('respawn-overlay').classList.add('hidden');
   el('match-banner').classList.add('hidden');
+  el('pin-tray').classList.add('hidden');
   el('hud-mode-pill').textContent = `${engine.mode.icon} ${engine.mode.name}`;
+  el('brawl-intro-mode').textContent = engine.mode.name;
 
   keys.clear();
   mouse.down = false;
   mouse.rightDown = false;
-  mouse.aimSuperMode = false;
   pendingAutoAim = false;
-  pendingSuperClick = false;
+  pendingAutoSuper = false;
+  pendingGadget = false;
+  pendingHyper = false;
+  pendingManualShot = null;
+  touchMove.active = false;
+  touchAttack.active = false;
+  touchSuper.active = false;
 }
 
 function exitToLobby() {
@@ -276,6 +462,7 @@ function showMatchResults() {
     victory: rewards.victory,
     trophyDelta: rewards.trophyDelta,
     coinReward: rewards.coinReward,
+    ppReward: rewards.ppReward,
   });
   saveProfile(profile);
 
@@ -292,6 +479,10 @@ function showMatchResults() {
   const sign = recorded.trophyDelta >= 0 ? '+' : '';
   el('result-trophies').textContent = `${sign}${recorded.trophyDelta} 🏆`;
   el('result-coins').textContent = `+${recorded.coinReward} 🪙`;
+  el('result-pp').textContent = `+${recorded.ppReward} ⚡`;
+
+  el('result-starr-earned').classList.toggle('hidden', !recorded.earnedStarrDrop);
+  el('result-open-starr-btn').classList.toggle('hidden', (profile.pendingStarrDrops || 0) <= 0);
 
   const p = engine.player;
   el('result-stats').innerHTML = `
@@ -305,6 +496,15 @@ function showMatchResults() {
 
 function updateMatchHUD() {
   if (!engine) return;
+
+  // Intro "BRAWL!" overlay
+  const introEl = el('brawl-intro-overlay');
+  if (engine.introTimer > 0) {
+    introEl.classList.remove('hidden');
+    el('brawl-intro-word').textContent = engine.introTimer > 0.65 ? 'READY...' : 'BRAWL!';
+  } else {
+    introEl.classList.add('hidden');
+  }
 
   const secs = Math.ceil(engine.timeRemaining);
   const mins = Math.floor(secs / 60);
@@ -330,9 +530,18 @@ function updateMatchHUD() {
     scoreBlue.textContent = `⭐ ${engine.scores[0]}`;
     scoreRed.textContent = `⭐ ${engine.scores[1]}`;
     scoreRed.style.display = 'block';
+  } else if (engine.mode.id === 'heist' && engine.safes) {
+    const bPct = Math.ceil((engine.safes[0].hp / engine.safes[0].maxHp) * 100);
+    const rPct = Math.ceil((engine.safes[1].hp / engine.safes[1].maxHp) * 100);
+    scoreBlue.textContent = `🔐 ${bPct}%`;
+    scoreRed.textContent = `🔐 ${rPct}%`;
+    scoreRed.style.display = 'block';
+  } else if (engine.mode.id === 'knockout') {
+    scoreBlue.textContent = `💀 ${engine.scores[0]}`;
+    scoreRed.textContent = `💀 ${engine.scores[1]}`;
+    scoreRed.style.display = 'block';
   }
 
-  // Banner (Gem Grab countdown or Brawl Ball goal)
   const banner = el('match-banner');
   if (engine.goalBannerText) {
     banner.textContent = engine.goalBannerText;
@@ -345,36 +554,52 @@ function updateMatchHUD() {
     banner.classList.add('hidden');
   }
 
-  // Respawn overlay
   const respawnOverlay = el('respawn-overlay');
   if (!engine.player.alive && engine.status === 'playing' && !engine.mode.isSolo) {
     respawnOverlay.classList.remove('hidden');
-    el('respawn-timer-text').textContent = `Respawning in ${Math.ceil(engine.player.respawnTimer)}s...`;
+    el('respawn-timer-text').textContent =
+      engine.mode.id === 'knockout'
+        ? 'Waiting for next round...'
+        : `Respawning in ${Math.ceil(engine.player.respawnTimer)}s...`;
   } else {
     respawnOverlay.classList.add('hidden');
   }
 
-  // Kill feed
   const kf = el('kill-feed');
-  kf.innerHTML = engine.killFeed
-    .map((k) => `<div class="kill-item">${k.killer} 💥 ${k.victim}</div>`)
-    .join('');
+  kf.innerHTML = engine.killFeed.map((k) => `<div class="kill-item">${k.killer} 💥 ${k.victim}</div>`).join('');
 
-  // Super button charge
-  const pct = Math.floor(engine.player.superCharge * 100);
-  const superBtn = el('hud-super-btn');
-  el('super-ring-fill').style.height = `${pct}%`;
-  el('super-pct').textContent = pct >= 100 ? 'READY!' : `${pct}%`;
-  superBtn.classList.toggle('ready', pct >= 100);
+  // Super button
+  const superPct = Math.floor(engine.player.superCharge * 100);
+  el('super-ring-fill').style.height = `${superPct}%`;
+  el('super-pct').textContent = superPct >= 100 ? 'READY!' : `${superPct}%`;
+  el('hud-super-btn').classList.toggle('ready', superPct >= 100);
+
+  // Gadget button
+  const gBtn = el('hud-gadget-btn');
+  const gCharges = engine.player.gadgetCharges;
+  const gCd = engine.player.gadgetCooldown;
+  el('gadget-charges').textContent = gCd > 0 ? `${Math.ceil(gCd)}s` : `${gCharges}`;
+  gBtn.classList.toggle('disabled', gCharges <= 0 || gCd > 0);
+
+  // Hypercharge button
+  const hPct = engine.player.hyperchargeTimer > 0 ? 100 : Math.floor(engine.player.hypercharge * 100);
+  el('hyper-ring-fill').style.height = `${hPct}%`;
+  el('hyper-pct').textContent =
+    engine.player.hyperchargeTimer > 0
+      ? `${Math.ceil(engine.player.hyperchargeTimer)}s`
+      : hPct >= 100
+      ? 'HYPER!'
+      : `${hPct}%`;
+  el('hud-hyper-btn').classList.toggle('ready', hPct >= 100 || engine.player.hyperchargeTimer > 0);
 }
 
-// ===== MAIN LOOP =====
+// ===== MAIN GAME LOOP =====
 function loop(timestamp) {
   const dt = lastTimestamp ? Math.min(0.05, (timestamp - lastTimestamp) / 1000) : 1 / 60;
   lastTimestamp = timestamp;
 
   if (engine && renderer) {
-    // Build player input
+    // 1. Movement input (Keyboard WASD/Arrows OR Left Multi-Touch Stick — NEVER blocked by shooting!)
     let moveX = 0;
     let moveY = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp')) moveY -= 1;
@@ -386,55 +611,89 @@ function loop(timestamp) {
       moveY = touchMove.dy;
     }
 
-    let worldMouseX = engine.player.x;
-    let worldMouseY = engine.player.y;
-    if (typeof renderer.screenToWorld === 'function') {
-      const hit = renderer.screenToWorld(mouse.screenX, mouse.screenY);
-      if (hit) {
-        worldMouseX = hit.x;
-        worldMouseY = hit.y;
+    // 2. Aiming & Firing input (Mouse OR Right Twin-Stick Touch Aim/Super!)
+    let aimAngle = engine.player.angle;
+    let aimDist = 0;
+    let reticleActive = false;
+    let reticleIsSuper = false;
+
+    if (touchSuper.active && touchSuper.maxPull > 12) {
+      aimAngle = Math.atan2(touchSuper.dy, touchSuper.dx);
+      const maxRange = engine.player.def.superAbility.range || 360;
+      aimDist = Math.min(1, Math.hypot(touchSuper.dx, touchSuper.dy)) * maxRange;
+      reticleActive = true;
+      reticleIsSuper = true;
+    } else if (touchAttack.active && touchAttack.maxPull > 12) {
+      aimAngle = Math.atan2(touchAttack.dy, touchAttack.dx);
+      const maxRange = engine.player.def.attack.range || 320;
+      aimDist = Math.min(1, Math.hypot(touchAttack.dx, touchAttack.dy)) * maxRange;
+      reticleActive = true;
+      reticleIsSuper = false;
+    } else if (mouse.moved) {
+      let worldMouseX = engine.player.x;
+      let worldMouseY = engine.player.y;
+      if (typeof renderer.screenToWorld === 'function') {
+        const hit = renderer.screenToWorld(mouse.screenX, mouse.screenY);
+        if (hit) {
+          worldMouseX = hit.x;
+          worldMouseY = hit.y;
+        }
+      } else {
+        const rect = gameCanvas.getBoundingClientRect();
+        worldMouseX = mouse.screenX - rect.left + renderer.camX;
+        worldMouseY = mouse.screenY - rect.top + renderer.camY;
       }
-    } else {
-      const rect = gameCanvas.getBoundingClientRect();
-      worldMouseX = mouse.screenX - rect.left + renderer.camX;
-      worldMouseY = mouse.screenY - rect.top + renderer.camY;
+      aimAngle = Math.atan2(worldMouseY - engine.player.y, worldMouseX - engine.player.x);
+      aimDist = Math.hypot(worldMouseX - engine.player.x, worldMouseY - engine.player.y);
+      reticleActive = true;
+      reticleIsSuper = mouse.rightDown && engine.player.superCharge >= 1;
     }
-    const aimAngle = Math.atan2(worldMouseY - engine.player.y, worldMouseX - engine.player.x);
-    const aimDist = Math.hypot(worldMouseX - engine.player.x, worldMouseY - engine.player.y);
+
+    let attack = mouse.down;
+    let superAttack = mouse.rightDown;
+    if (pendingManualShot) {
+      aimAngle = pendingManualShot.angle;
+      aimDist = pendingManualShot.dist;
+      if (pendingManualShot.isSuper) superAttack = true;
+      else attack = true;
+      pendingManualShot = null;
+    }
 
     const playerInput = {
       moveX,
       moveY,
-      aimAngle: mouse.moved ? aimAngle : engine.player.angle,
+      aimAngle,
       aimDist,
-      hasAim: mouse.moved,
-      attack: mouse.down && !mouse.aimSuperMode,
-      superAttack: mouse.rightDown || pendingSuperClick || (mouse.down && mouse.aimSuperMode),
+      hasAim: reticleActive,
+      attack,
+      superAttack,
       autoAim: pendingAutoAim,
+      autoSuper: pendingAutoSuper,
+      gadget: pendingGadget,
+      hypercharge: pendingHyper,
     };
 
-    if (playerInput.superAttack && engine.player.superCharge >= 1) {
-      mouse.aimSuperMode = false;
-    }
     pendingAutoAim = false;
-    pendingSuperClick = false;
+    pendingAutoSuper = false;
+    pendingGadget = false;
+    pendingHyper = false;
 
     engine.update(dt, playerInput);
 
-    // Process audio & screen shake events
     const evs = engine.consumeEvents();
     sound.handleEngineEvents(evs);
     for (const ev of evs) {
       if (ev.type === 'super' && ev.isPlayer) renderer.triggerShake(10);
+      if (ev.type === 'hypercharge' && ev.isPlayer) renderer.triggerShake(11);
       if (ev.type === 'explosion' && ev.isPlayer) renderer.triggerShake(9);
       if (ev.type === 'kill' && ev.isPlayerVictim) renderer.triggerShake(12);
     }
 
     renderer.render(engine, {
-      active: mouse.moved && engine.player.alive,
+      active: reticleActive && engine.player.alive,
       angle: aimAngle,
       dist: aimDist,
-      isSuper: (mouse.aimSuperMode || mouse.rightDown) && engine.player.superCharge >= 1,
+      isSuper: reticleIsSuper && engine.player.superCharge >= 1,
     });
 
     updateMatchHUD();
@@ -474,36 +733,24 @@ el('mode-selector-btn').addEventListener('click', () => {
   openModal('modes-modal');
 });
 
+el('open-road-btn').addEventListener('click', () => {
+  sound.playClick();
+  renderRoadModal();
+  openModal('road-modal');
+});
+
 el('open-drop-btn').addEventListener('click', () => {
   sound.playClick();
-  el('drop-tier').textContent = 'TAP TO OPEN!';
-  el('drop-tier').style.color = '#ffe135';
-  el('drop-reward').textContent = 'Costs 100 🪙 • Chance to unlock Brawlers!';
-  openModal('drop-modal');
+  startStarrDropFlow(true);
 });
 
-el('open-drop-confirm-btn').addEventListener('click', () => {
-  const res = openTemuDrop(profile);
-  const starEl = el('drop-star');
-  starEl.classList.remove('pop');
-  void starEl.offsetWidth;
-  starEl.classList.add('pop');
-
-  if (!res.ok) {
-    sound.playHit();
-    el('drop-tier').textContent = 'NOT ENOUGH COINS!';
-    el('drop-tier').style.color = '#ff6b6b';
-    el('drop-reward').textContent = res.reason;
-    return;
-  }
-
-  saveProfile(profile);
-  updateLobbyUI();
-  sound.playVictory();
-  el('drop-tier').textContent = `${res.tier}!`;
-  el('drop-tier').style.color = res.color;
-  el('drop-reward').textContent = res.rewardText;
+el('result-open-starr-btn').addEventListener('click', () => {
+  exitToLobby();
+  startStarrDropFlow(true);
 });
+
+el('starr-drop-star-btn').addEventListener('click', handleStarrDropTap);
+el('starr-next-btn').addEventListener('click', () => startStarrDropFlow(true));
 
 el('open-controls-btn').addEventListener('click', () => {
   sound.playClick();
@@ -534,7 +781,9 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
   });
 });
 
-// Keyboard & Mouse Controls
+// Keyboard & Mouse Controls (full walk + shoot + super + gadget + hypercharge + pins!)
+const PIN_KEYS = { Digit1: '😄', Digit2: '👍', Digit3: '😡', Digit4: '🔥' };
+
 window.addEventListener('keydown', (e) => {
   if (!engine) return;
   keys.add(e.code);
@@ -543,7 +792,17 @@ window.addEventListener('keydown', (e) => {
     pendingAutoAim = true;
   }
   if (e.code === 'KeyQ' || e.code === 'KeyE') {
-    pendingSuperClick = true;
+    if (mouse.moved) mouse.rightDown = true;
+    else pendingAutoSuper = true;
+  }
+  if (e.code === 'KeyF') {
+    pendingGadget = true;
+  }
+  if (e.code === 'KeyR') {
+    pendingHyper = true;
+  }
+  if (PIN_KEYS[e.code]) {
+    engine.triggerPin(engine.player, PIN_KEYS[e.code]);
   }
   if (e.code === 'Escape') {
     exitToLobby();
@@ -552,6 +811,9 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  if (e.code === 'KeyQ' || e.code === 'KeyE') {
+    mouse.rightDown = false;
+  }
 });
 
 gameCanvas.addEventListener('mousemove', (e) => {
@@ -572,53 +834,70 @@ window.addEventListener('mouseup', (e) => {
 
 gameCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-el('hud-autoaim-btn').addEventListener('click', () => {
-  pendingAutoAim = true;
+// HUD Buttons (Desktop clicks + Touch)
+el('hud-gadget-btn').addEventListener('click', () => {
+  pendingGadget = true;
+});
+el('hud-hyper-btn').addEventListener('click', () => {
+  pendingHyper = true;
+});
+el('hud-pin-btn').addEventListener('click', () => {
+  el('pin-tray').classList.toggle('hidden');
+});
+document.querySelectorAll('.pin-choice').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (engine) engine.triggerPin(engine.player, btn.dataset.pin);
+    el('pin-tray').classList.add('hidden');
+  });
 });
 
-el('hud-super-btn').addEventListener('click', () => {
-  if (engine && engine.player.superCharge >= 1) {
-    pendingSuperClick = true;
-  }
-});
-
-// Mobile Touch Joystick
+// ===== MULTI-TOUCH TWIN-STICK CONTROLS (WALK + SHOOT AT THE SAME TIME!) =====
 const moveZone = el('touch-move-zone');
 const moveBase = el('move-joy-base');
 const moveKnob = el('move-joy-knob');
 
 moveZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (touchMove.active) return;
   const t = e.changedTouches[0];
   touchMove.active = true;
   touchMove.id = t.identifier;
-  updateTouchStick(t);
+  touchMove.originX = t.clientX;
+  touchMove.originY = t.clientY;
+
+  // Dynamically anchor blue joystick under thumb!
+  const zoneRect = moveZone.getBoundingClientRect();
+  moveBase.style.left = `${t.clientX - zoneRect.left - 56}px`;
+  moveBase.style.top = `${t.clientY - zoneRect.top - 56}px`;
+  moveBase.style.bottom = 'auto';
+  updateMoveStick(t);
 });
 
 moveZone.addEventListener('touchmove', (e) => {
   e.preventDefault();
   for (const t of e.changedTouches) {
-    if (t.identifier === touchMove.id) updateTouchStick(t);
+    if (t.identifier === touchMove.id) updateMoveStick(t);
   }
 });
 
-moveZone.addEventListener('touchend', (e) => {
+const endMoveTouch = (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === touchMove.id) {
       touchMove.active = false;
+      touchMove.id = null;
       touchMove.dx = 0;
       touchMove.dy = 0;
       moveKnob.style.transform = 'translate(-50%, -50%)';
     }
   }
-});
+};
+moveZone.addEventListener('touchend', endMoveTouch);
+moveZone.addEventListener('touchcancel', endMoveTouch);
 
-function updateTouchStick(touch) {
-  const rect = moveBase.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxR = rect.width / 2 - 12;
-  let dx = touch.clientX - cx;
-  let dy = touch.clientY - cy;
+function updateMoveStick(touch) {
+  const maxR = 44;
+  let dx = touch.clientX - touchMove.originX;
+  let dy = touch.clientY - touchMove.originY;
   const d = Math.hypot(dx, dy);
   if (d > maxR) {
     dx = (dx / d) * maxR;
@@ -628,6 +907,83 @@ function updateTouchStick(touch) {
   touchMove.dy = dy / maxR;
   moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
 }
+
+// Helper for Right-Side Aim/Attack & Super Twin-Sticks (Drag to Aim, Tap to Auto-Aim!)
+function bindAimStick(element, knobEl, stickState, isSuper) {
+  // Desktop click fallback -> Auto-Aim!
+  element.addEventListener('click', () => {
+    if (isSuper) pendingAutoSuper = true;
+    else pendingAutoAim = true;
+  });
+
+  element.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (stickState.active) return;
+    const t = e.changedTouches[0];
+    const rect = element.getBoundingClientRect();
+    stickState.active = true;
+    stickState.id = t.identifier;
+    stickState.originX = rect.left + rect.width / 2;
+    stickState.originY = rect.top + rect.height / 2;
+    stickState.dx = 0;
+    stickState.dy = 0;
+    stickState.maxPull = 0;
+  });
+
+  element.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    for (const t of e.changedTouches) {
+      if (t.identifier !== stickState.id) continue;
+      const maxR = 46;
+      let dx = t.clientX - stickState.originX;
+      let dy = t.clientY - stickState.originY;
+      const d = Math.hypot(dx, dy);
+      stickState.maxPull = Math.max(stickState.maxPull, d);
+      if (d > maxR) {
+        dx = (dx / d) * maxR;
+        dy = (dy / d) * maxR;
+      }
+      stickState.dx = dx / maxR;
+      stickState.dy = dy / maxR;
+      knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
+  });
+
+  const endStick = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier !== stickState.id) continue;
+      if (engine) {
+        const pullMag = Math.hypot(stickState.dx, stickState.dy);
+        if (stickState.maxPull < 14) {
+          // Quick Tap -> Instant Auto-Aim!
+          if (isSuper) pendingAutoSuper = true;
+          else pendingAutoAim = true;
+        } else if (pullMag > 0.2) {
+          // Released while dragged -> Fire along exact aimed vector!
+          const cfg = isSuper ? engine.player.def.superAbility : engine.player.def.attack;
+          pendingManualShot = {
+            angle: Math.atan2(stickState.dy, stickState.dx),
+            dist: pullMag * (cfg.range || 340),
+            isSuper,
+          };
+        }
+      }
+      stickState.active = false;
+      stickState.id = null;
+      stickState.dx = 0;
+      stickState.dy = 0;
+      stickState.maxPull = 0;
+      knobEl.style.transform = 'translate(-50%, -50%)';
+    }
+  };
+  element.addEventListener('touchend', endStick);
+  element.addEventListener('touchcancel', endStick);
+}
+
+bindAimStick(el('touch-attack-zone'), el('attack-joy-knob'), touchAttack, false);
+bindAimStick(el('hud-super-btn'), el('super-joy-knob'), touchSuper, true);
 
 // ===== BOOT =====
 renderVersionBadges();

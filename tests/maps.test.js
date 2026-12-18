@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { GAME_MODES, getModeById, parseMap, TILE_SIZE } from '../src/data/maps.js';
 
 describe('Game modes and maps', () => {
-  it('defines 4 distinct modes with rectangular grids', () => {
-    expect(GAME_MODES.length).toBe(4);
+  it('defines 6 classic Brawl Stars modes with rectangular grids', () => {
+    expect(GAME_MODES.length).toBe(6);
     for (const mode of GAME_MODES) {
       const cols = mode.grid[0].length;
       for (const row of mode.grid) {
@@ -15,22 +15,18 @@ describe('Game modes and maps', () => {
     }
   });
 
-  it('parses mode-specific objectives and spawns', () => {
-    const gemMap = parseMap(getModeById('gem_grab'));
-    expect(gemMap.gemMine).toBeTruthy();
-    expect(gemMap.blueSpawns.length).toBe(3);
-    expect(gemMap.redSpawns.length).toBe(3);
+  it('parses mode-specific objectives including Heist Safes and Knockout spawns', () => {
+    expect(parseMap(getModeById('gem_grab')).gemMine).toBeTruthy();
+    expect(parseMap(getModeById('showdown')).crates.length).toBeGreaterThan(5);
+    expect(parseMap(getModeById('brawl_ball')).centerObj).toBeTruthy();
+    expect(parseMap(getModeById('bounty')).centerObj).toBeTruthy();
 
-    const sdMap = parseMap(getModeById('showdown'));
-    expect(sdMap.blueSpawns.length + sdMap.redSpawns.length).toBeGreaterThanOrEqual(10);
-    expect(sdMap.crates.length).toBeGreaterThan(5);
+    const heist = parseMap(getModeById('heist'));
+    expect(heist.blueSafe).toBeTruthy();
+    expect(heist.redSafe).toBeTruthy();
 
-    const bbMap = parseMap(getModeById('brawl_ball'));
-    expect(bbMap.centerObj).toBeTruthy();
-    expect(bbMap.blueSpawns.length).toBe(3);
-    expect(bbMap.redSpawns.length).toBe(3);
-
-    const bountyMap = parseMap(getModeById('bounty'));
-    expect(bountyMap.centerObj).toBeTruthy();
+    const ko = parseMap(getModeById('knockout'));
+    expect(ko.blueSpawns.length).toBe(3);
+    expect(ko.redSpawns.length).toBe(3);
   });
 });

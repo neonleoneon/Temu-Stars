@@ -118,15 +118,16 @@ export function isEntityInBush(map, entity) {
 
 /**
  * Brawl Stars stealth rule:
- * Enemies inside bushes are invisible unless within 2.5 tiles (120px)
- * or recently attacking / taking damage (revealTimer > 0).
+ * Enemies inside bushes OR invisible (Leon's Smoke Bomb) are hidden unless
+ * within 2.5 tiles (120px), carrying the Brawl Ball, or recently attacking/taking damage.
  */
 export function isEntityVisibleTo(map, observer, target) {
   if (!target.alive) return false;
   if (observer === target) return true;
   if (observer.team === target.team && target.team !== -1) return true;
-  if (!isEntityInBush(map, target)) return true;
-  if (target.revealTimer > 0) return true;
+  const hiddenByStealth = isEntityInBush(map, target) || (target.invisibleTimer || 0) > 0;
+  if (!hiddenByStealth) return true;
+  if (target.revealTimer > 0 && (target.invisibleTimer || 0) <= 0) return true;
   if (target.hasBall) return true;
 
   const dx = observer.x - target.x;

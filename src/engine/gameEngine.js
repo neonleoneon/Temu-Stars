@@ -4,6 +4,7 @@ import {
   destroyWallsInRadius,
   distance,
   getTileAt,
+  isEntityInBush,
   isEntityVisibleTo,
   isSolidForProjectile,
   resolveCircleMapCollision,
@@ -11,18 +12,20 @@ import {
 
 const BOT_NAMES = [
   'BrawlKing',
-  'TemuLegend',
+  'Tomar753',
   'CactusJoe',
   'StarHunter',
-  'NoobMaster',
+  'ElLuchador',
   'MegaBox',
-  'PixelPro',
+  'SniperPro',
   'TurboBot',
   'Shadow99',
   'GemThief',
   'SuperMax',
-  'BossLeon',
+  'ProLeon',
 ];
+
+const BOT_PINS = ['😄', '👍', '😡', '🔥', '😎'];
 
 let nextId = 1;
 function uid() {
@@ -30,12 +33,20 @@ function uid() {
 }
 
 export class GameEngine {
-  constructor({ modeId = 'gem_grab', playerBrawlerId = 'shelly', playerPowerLevel = 1, playerName = 'BRAWLER', rng = Math.random } = {}) {
+  constructor({
+    modeId = 'gem_grab',
+    playerBrawlerId = 'shelly',
+    playerPowerLevel = 1,
+    playerName = 'BRAWLER',
+    withIntro = false,
+    rng = Math.random,
+  } = {}) {
     this.rng = rng;
     this.mode = getModeById(modeId);
     this.map = parseMap(this.mode);
     this.time = 0;
     this.timeRemaining = this.mode.matchDuration;
+    this.introTimer = withIntro ? 1.45 : 0;
     this.status = 'playing'; // 'playing' | 'ended'
     this.winnerTeam = null; // 0 (blue/player), 1 (red), or 'draw'
     this.playerRank = 1;
@@ -44,25 +55,29 @@ export class GameEngine {
     this.goalBannerText = '';
 
     this.brawlers = [];
+    this.pets = []; // Nita's Bear Bruce
     this.projectiles = [];
     this.lobbed = [];
     this.puddles = [];
     this.pickups = []; // gems, power_cubes, bounty_star
     this.crates = []; // showdown power cube boxes
+    this.safes = null; // Heist { 0: safe, 1: safe }
     this.particles = [];
     this.floatingTexts = [];
     this.killFeed = [];
-    this.events = []; // audio / screen-shake events consumed by renderer/audio
+    this.events = [];
 
     // Mode-specific state
     this.gemSpawnTimer = 2.0;
-    this.countdownTeam = null; // 0 or 1
+    this.countdownTeam = null;
     this.countdownTimer = 0;
 
-    this.poisonInset = 0; // tiles closed from each edge in Showdown
+    this.poisonInset = 0;
     this.poisonTimer = 0;
 
-    this.scores = { 0: 0, 1: 0 }; // Brawl Ball goals or Bounty stars
+    this.scores = { 0: 0, 1: 0 }; // Brawl Ball goals, Bounty stars, or Knockout round wins
+    this.roundNumber = 1;
+    this.roundTime = 0;
     this.ball = null;
 
     this.player = null;
@@ -76,11 +91,9 @@ export class GameEngine {
   _setupMatch(playerBrawlerId, playerPowerLevel, playerName) {
     const usedBotNames = [...BOT_NAMES].sort(() => this._rand() - 0.5);
     let nameIdx = 0;
-
     const pickBotBrawler = () => BRAWLERS[Math.floor(this._rand() * BRAWLERS.length)].id;
 
     if (this.mode.isSolo) {
-      // Solo Showdown: 10 brawlers, each on their own team (0..9)
       const allSpawns = [...this.map.blueSpawns, ...this.map.redSpawns];
       const playerSpawn = allSpawns[0] || { x: TILE_SIZE * 2, y: TILE_SIZE * 2 };
       this.player = this._createBrawler({
@@ -111,7 +124,6 @@ export class GameEngine {
         );
       }
 
-      // Spawn Power Cube crates
       for (const c of this.map.crates) {
         this.crates.push({
           id: uid(),
@@ -124,7 +136,6 @@ export class GameEngine {
         });
       }
     } else {
-      // 3v3 modes: team 0 (Blue - player's team) vs team 1 (Red - enemies)
       const blueSpawns = this.map.blueSpawns;
       const redSpawns = this.map.redSpawns;
 
@@ -139,7 +150,6 @@ export class GameEngine {
       });
       this.brawlers.push(this.player);
 
-      // 2 blue allies
       const allyIndices = [0, 2];
       for (const idx of allyIndices) {
         const sp = blueSpawns[idx] || blueSpawns[0];
@@ -156,7 +166,6 @@ export class GameEngine {
         );
       }
 
-      // 3 red enemies
       for (let i = 0; i < 3; i++) {
         const sp = redSpawns[i] || redSpawns[0];
         this.brawlers.push(
@@ -197,6 +206,32 @@ export class GameEngine {
           bob: 0,
         });
       }
+
+      if (this.mode.id === 'heist' && this.map.blueSafe && this.map.redSafe) {
+        const safeHp = 40000;
+        this.safes = {
+          0: {
+            id: uid(),
+            team: 0,
+            x: this.map.blueSafe.x,
+            y: this.map.blueSafe.y,
+            radius: 30,
+            hp: safeHp,
+            maxHp: safeHp,
+            hitFlash: 0,
+          },
+          1: {
+            id: uid(),
+            team: 1,
+            x: this.map.redSafe.x,
+            y: this.map.redSafe.y,
+            radius: 30,
+            hp: safeHp,
+            maxHp: safeHp,
+            hitFlash: 0,
+          },
+        };
+      }
     }
   }
 
@@ -229,30 +264,48 @@ export class GameEngine {
       maxAmmo: def.maxAmmo,
       reloadTime: def.reloadTime,
       superCharge: 0, // 0..1
+      hypercharge: 0, // 0..1
+      hyperchargeTimer: 0, // > 0 when active (5s)
+      gadgetCharges: 3,
+      gadgetCooldown: 0,
       alive: true,
       respawnTimer: 0,
       invulnTimer: 1.5,
       outOfCombatTimer: 0,
       regenTickTimer: 0,
       revealTimer: 0,
+      invisibleTimer: 0,
+      invisHealTimer: 0,
+      shieldTimer: 0,
+      shieldRatio: 0,
+      stunTimer: 0,
       hitFlash: 0,
+      attackRecoil: 0,
       slowTimer: 0,
       slowFactor: 1,
+      // Poison / Burn DoT
+      poisonTicks: 0,
+      poisonTickTimer: 0,
+      poisonDamage: 0,
+      poisonSourceId: null,
+      poisonWeaken: false,
       attackCooldown: 0,
       burstQueue: [],
       // Movement abilities
-      leapState: null, // { startX, startY, targetX, targetY, t, duration, superDef }
-      chargeState: null, // { vx, vy, remainingDist, superDef, hitIds }
+      leapState: null,
+      chargeState: null,
+      dashState: null, // Mortis shovel dash or Shelly gadget dash
+      // Emote Pin
+      activePin: null, // { emoji, timer }
       // Mode items
       gems: 0,
       powerCubes: 0,
       bountyStars: 2,
       hasBall: false,
-      // Stats for Star Player
+      // Match stats
       kills: 0,
       deaths: 0,
       damageDealt: 0,
-      // AI state
       ai: {
         strafeDir: this._rand() < 0.5 ? -1 : 1,
         strafeTimer: 1 + this._rand() * 1.5,
@@ -273,15 +326,20 @@ export class GameEngine {
     return ev;
   }
 
-  /**
-   * Computes effective damage multiplier from Power Level + Showdown Power Cubes.
-   */
   getDamageMultiplier(brawler) {
-    return brawler.statMult * (1 + brawler.powerCubes * 0.1);
+    const hyperMult = brawler.hyperchargeTimer > 0 ? 1.25 : 1.0;
+    const poisonWeakMult = brawler.poisonTicks > 0 && brawler.poisonWeaken ? 0.8 : 1.0;
+    return brawler.statMult * (1 + brawler.powerCubes * 0.1) * hyperMult * poisonWeakMult;
+  }
+
+  triggerPin(brawler, emoji) {
+    if (!brawler || !brawler.alive) return;
+    brawler.activePin = { emoji, timer: 2.6 };
+    if (brawler.isPlayer) this.pushEvent('pin', { emoji });
   }
 
   /**
-   * Auto-aim angle toward nearest visible enemy (or Showdown crate).
+   * Auto-aim angle toward nearest visible enemy, pet, Heist safe, or Showdown crate.
    */
   getAutoAimAngle(brawler) {
     let bestTarget = null;
@@ -295,6 +353,26 @@ export class GameEngine {
       if (d < bestDist) {
         bestDist = d;
         bestTarget = other;
+      }
+    }
+
+    for (const pet of this.pets) {
+      if (pet.hp <= 0 || pet.team === brawler.team) continue;
+      const d = distance(brawler, pet);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = pet;
+      }
+    }
+
+    if (!bestTarget && this.safes) {
+      const enemySafe = this.safes[brawler.team === 0 ? 1 : 0];
+      if (enemySafe && enemySafe.hp > 0) {
+        const d = distance(brawler, enemySafe);
+        if (d < brawler.def.attack.range * 1.4) {
+          bestDist = d;
+          bestTarget = enemySafe;
+        }
       }
     }
 
@@ -315,33 +393,36 @@ export class GameEngine {
     return brawler.angle;
   }
 
-  /**
-   * Main simulation step (dt in seconds, typically 1/60).
-   */
   update(dt, playerInput = null) {
     if (this.status !== 'playing') return;
 
     const clampedDt = Math.min(dt, 0.05);
     this.time += clampedDt;
 
-    // Brawl Ball goal celebration pause
+    // Brief "3..2..1.. BRAWL!" match intro
+    if (this.introTimer > 0) {
+      this.introTimer = Math.max(0, this.introTimer - clampedDt);
+      return;
+    }
+
+    // Goal or Knockout Round transition pause
     if (this.goalPauseTimer > 0) {
       this.goalPauseTimer -= clampedDt;
       this._updateParticles(clampedDt);
       if (this.goalPauseTimer <= 0) {
-        this._resetAfterGoal();
+        this._resetAfterPause();
       }
       return;
     }
 
     this.timeRemaining = Math.max(0, this.timeRemaining - clampedDt);
+    this.roundTime += clampedDt;
 
-    // Update brawlers (input / AI / timers / movement)
     for (const b of this.brawlers) {
       this._updateBrawler(b, clampedDt, b.isPlayer ? playerInput : null);
     }
 
-    // Update projectiles, lobbed attacks, puddles
+    this._updatePets(clampedDt);
     this._updateProjectiles(clampedDt);
     this._updateLobbed(clampedDt);
     this._updatePuddles(clampedDt);
@@ -349,26 +430,32 @@ export class GameEngine {
     this._updateModeLogic(clampedDt);
     this._updateParticles(clampedDt);
 
-    // Decay crate hit flash
     for (const c of this.crates) {
       if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - clampedDt);
     }
+    if (this.safes) {
+      if (this.safes[0].hitFlash > 0) this.safes[0].hitFlash = Math.max(0, this.safes[0].hitFlash - clampedDt);
+      if (this.safes[1].hitFlash > 0) this.safes[1].hitFlash = Math.max(0, this.safes[1].hitFlash - clampedDt);
+    }
 
-    // Decay kill feed
     for (let i = this.killFeed.length - 1; i >= 0; i--) {
       this.killFeed[i].timer -= clampedDt;
       if (this.killFeed[i].timer <= 0) this.killFeed.splice(i, 1);
     }
 
-    // Check match time expiry
     if (this.timeRemaining <= 0) {
       this._finishOnTimeExpired();
     }
   }
 
   _updateBrawler(b, dt, playerInput) {
+    if (b.activePin) {
+      b.activePin.timer -= dt;
+      if (b.activePin.timer <= 0) b.activePin = null;
+    }
+
     if (!b.alive) {
-      if (!this.mode.isSolo) {
+      if (!this.mode.isSolo && this.mode.id !== 'knockout') {
         b.respawnTimer -= dt;
         if (b.respawnTimer <= 0) {
           this._respawnBrawler(b);
@@ -381,31 +468,70 @@ export class GameEngine {
     if (b.invulnTimer > 0) b.invulnTimer = Math.max(0, b.invulnTimer - dt);
     if (b.revealTimer > 0) b.revealTimer = Math.max(0, b.revealTimer - dt);
     if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+    if (b.attackRecoil > 0) b.attackRecoil = Math.max(0, b.attackRecoil - dt);
     if (b.attackCooldown > 0) b.attackCooldown = Math.max(0, b.attackCooldown - dt);
+    if (b.gadgetCooldown > 0) b.gadgetCooldown = Math.max(0, b.gadgetCooldown - dt);
+    if (b.shieldTimer > 0) {
+      b.shieldTimer = Math.max(0, b.shieldTimer - dt);
+      if (b.shieldTimer <= 0) b.shieldRatio = 0;
+    }
+    if (b.hyperchargeTimer > 0) {
+      b.hyperchargeTimer = Math.max(0, b.hyperchargeTimer - dt);
+    }
+    if (b.stunTimer > 0) {
+      b.stunTimer = Math.max(0, b.stunTimer - dt);
+    }
     if (b.slowTimer > 0) {
       b.slowTimer = Math.max(0, b.slowTimer - dt);
       if (b.slowTimer <= 0) b.slowFactor = 1;
     }
 
-    // Ammo reload (3 slots)
+    // Leon Invisibility + Invisiheal Star Power
+    if (b.invisibleTimer > 0) {
+      b.invisibleTimer = Math.max(0, b.invisibleTimer - dt);
+      if (b.def.starPower?.effect === 'invis_heal') {
+        b.invisHealTimer += dt;
+        if (b.invisHealTimer >= 1.0) {
+          b.invisHealTimer -= 1.0;
+          this.healBrawler(b, 900);
+        }
+      }
+    } else {
+      b.invisHealTimer = 0;
+    }
+
+    // Poison / Burn DoT ticks (Crow daggers, El Primo El Fuego)
+    if (b.poisonTicks > 0) {
+      b.outOfCombatTimer = 0; // Poison blocks auto-heal just like real Brawl Stars!
+      b.poisonTickTimer -= dt;
+      if (b.poisonTickTimer <= 0) {
+        b.poisonTickTimer = 1.0;
+        b.poisonTicks -= 1;
+        const src = this.brawlers.find((x) => x.id === b.poisonSourceId) || null;
+        this.damageBrawler(b, b.poisonDamage, src, { isDot: true, superCharge: 0.03 });
+        if (!b.alive) return;
+      }
+    }
+
+    // Ammo reload (with Bull Berserker Star Power: 2x reload under 60% HP!)
     if (b.ammo < b.maxAmmo) {
-      b.ammo = Math.min(b.maxAmmo, b.ammo + dt / b.reloadTime);
+      const berserkerBoost = b.def.starPower?.effect === 'low_hp_reload' && b.hp < b.maxHp * 0.6 ? 2.0 : 1.0;
+      b.ammo = Math.min(b.maxAmmo, b.ammo + (dt / b.reloadTime) * berserkerBoost);
     }
 
     // Auto-health regeneration (after 3.0s out of combat -> 13% max HP per second)
     b.outOfCombatTimer += dt;
-    if (b.outOfCombatTimer >= 3.0 && b.hp < b.maxHp) {
+    if (b.outOfCombatTimer >= 3.0 && b.hp < b.maxHp && b.poisonTicks <= 0) {
       b.regenTickTimer += dt;
       if (b.regenTickTimer >= 1.0) {
         b.regenTickTimer -= 1.0;
-        const healAmt = Math.round(b.maxHp * 0.13);
-        this.healBrawler(b, healAmt);
+        this.healBrawler(b, Math.round(b.maxHp * 0.13));
       }
     } else {
       b.regenTickTimer = 0;
     }
 
-    // Process queued burst shots (Bolto / El Temo)
+    // Process queued burst shots WHILE STILL WALKING!
     if (b.burstQueue.length > 0) {
       b.burstQueue[0].delay -= dt;
       while (b.burstQueue.length > 0 && b.burstQueue[0].delay <= 0) {
@@ -414,7 +540,7 @@ export class GameEngine {
       }
     }
 
-    // Active Leap Super (El Temo / Snipa)
+    // Active Leap Super (El Primo / Piper / Crow)
     if (b.leapState) {
       const ls = b.leapState;
       ls.t += dt;
@@ -429,7 +555,51 @@ export class GameEngine {
       return;
     }
 
-    // Active Charge Super (Bully)
+    // Active Dash (Mortis Shovel Swing / Shelly Fast Forward Gadget)
+    if (b.dashState) {
+      const ds = b.dashState;
+      const step = ds.speed * dt;
+      b.x += ds.dirX * step;
+      b.y += ds.dirY * step;
+      ds.remainingDist -= step;
+      resolveCircleMapCollision(this.map, b);
+
+      if (ds.damage > 0) {
+        for (const other of this.brawlers) {
+          if (other.id === b.id || !other.alive || other.team === b.team) continue;
+          if (ds.hitIds.has(other.id)) continue;
+          if (distance(b, other) <= b.radius + other.radius + ds.aoeRadius * 0.5) {
+            ds.hitIds.add(other.id);
+            this.damageBrawler(other, ds.damage, b, { superCharge: ds.superChargePerHit });
+          }
+        }
+        for (const crate of this.crates) {
+          if (crate.hp > 0 && !ds.hitIds.has(`c_${crate.id}`) && distance(b, crate) <= b.radius + crate.radius + 22) {
+            ds.hitIds.add(`c_${crate.id}`);
+            this._damageCrate(crate, ds.damage, b);
+          }
+        }
+        if (this.safes) {
+          const enemySafe = this.safes[b.team === 0 ? 1 : 0];
+          if (
+            enemySafe &&
+            enemySafe.hp > 0 &&
+            !ds.hitIds.has(`s_${enemySafe.id}`) &&
+            distance(b, enemySafe) <= b.radius + enemySafe.radius + 22
+          ) {
+            ds.hitIds.add(`s_${enemySafe.id}`);
+            this._damageSafe(enemySafe, ds.damage, b);
+          }
+        }
+      }
+
+      if (ds.remainingDist <= 0) {
+        b.dashState = null;
+      }
+      return;
+    }
+
+    // Active Charge Super (Bull)
     if (b.chargeState) {
       const cs = b.chargeState;
       const stepDist = cs.speed * dt;
@@ -437,13 +607,9 @@ export class GameEngine {
       b.y += cs.dirY * stepDist;
       cs.remainingDist -= stepDist;
 
-      // Destroy walls in path
       const broken = destroyWallsInRadius(this.map, b.x, b.y, b.radius + 14);
-      for (const tile of broken) {
-        this._spawnWallDebris(tile.x, tile.y);
-      }
+      for (const tile of broken) this._spawnWallDebris(tile.x, tile.y);
 
-      // Hit enemies along charge path
       const dmg = Math.round(cs.superDef.damage * this.getDamageMultiplier(b));
       for (const other of this.brawlers) {
         if (other.id === b.id || !other.alive || other.team === b.team) continue;
@@ -458,7 +624,6 @@ export class GameEngine {
         }
       }
 
-      // Stop if reached edge or distance complete
       const hitBorder =
         b.x <= TILE_SIZE + b.radius ||
         b.x >= this.map.width - TILE_SIZE - b.radius ||
@@ -472,13 +637,22 @@ export class GameEngine {
       return;
     }
 
-    // Gather movement + action input
+    // Stunned brawlers cannot move or fire
+    if (b.stunTimer > 0) {
+      b.vx = 0;
+      b.vy = 0;
+      return;
+    }
+
+    // Gather simultaneous movement + action input
     let moveX = 0;
     let moveY = 0;
     let aimAngle = b.angle;
+    let aimDist = 0;
     let wantAttack = false;
     let wantSuper = false;
-    let aimDist = 0;
+    let wantGadget = false;
+    let wantHyper = false;
 
     if (b.isPlayer && playerInput) {
       moveX = playerInput.moveX || 0;
@@ -489,9 +663,16 @@ export class GameEngine {
       aimDist = playerInput.aimDist || 0;
       wantAttack = Boolean(playerInput.attack);
       wantSuper = Boolean(playerInput.superAttack);
+      wantGadget = Boolean(playerInput.gadget);
+      wantHyper = Boolean(playerInput.hypercharge);
+
       if (playerInput.autoAim) {
         aimAngle = this.getAutoAimAngle(b);
         wantAttack = true;
+      }
+      if (playerInput.autoSuper) {
+        aimAngle = this.getAutoAimAngle(b);
+        wantSuper = true;
       }
     } else if (!b.isPlayer) {
       const botAct = this._computeBotAI(b, dt);
@@ -501,20 +682,27 @@ export class GameEngine {
       aimDist = botAct.aimDist;
       wantAttack = botAct.attack;
       wantSuper = botAct.superAttack;
+      wantGadget = botAct.gadget;
+      wantHyper = botAct.hypercharge;
     }
 
-    // Normalize movement
+    // Normalize movement vector
     const mag = Math.hypot(moveX, moveY);
     if (mag > 1) {
       moveX /= mag;
       moveY /= mag;
     }
 
-    const effSpeed = b.def.speed * b.slowFactor;
+    // Speed modifiers (Star Power Slick Boots, Leon Smoke Bomb, Hypercharge, Slow)
+    const starSpeedMult = b.def.starPower?.effect === 'speed_boost' ? 1.13 : 1.0;
+    const invisSpeedMult = b.invisibleTimer > 0 ? 1.25 : 1.0;
+    const hyperSpeedMult = b.hyperchargeTimer > 0 ? 1.24 : 1.0;
+    const effSpeed = b.def.speed * b.slowFactor * starSpeedMult * invisSpeedMult * hyperSpeedMult;
+
     b.vx = moveX * effSpeed;
     b.vy = moveY * effSpeed;
 
-    // Apply movement + knockback decay
+    // Apply movement + knockback (ALWAYS runs smoothly even while shooting!)
     b.x += (b.vx + b.knockVx) * dt;
     b.y += (b.vy + b.knockVy) * dt;
     b.knockVx *= Math.pow(0.05, dt);
@@ -524,14 +712,24 @@ export class GameEngine {
 
     resolveCircleMapCollision(this.map, b);
 
-    // Update facing angle
+    // Facing angle: aim direction when aiming/firing, otherwise movement direction
     if (wantAttack || wantSuper || (b.isPlayer && playerInput?.hasAim)) {
       b.angle = aimAngle;
     } else if (mag > 0.1) {
       b.angle = Math.atan2(moveY, moveX);
     }
 
-    // Execute Super or Primary Attack (or Brawl Ball kick!)
+    // Hypercharge activation (can trigger anytime while walking!)
+    if (wantHyper && b.hypercharge >= 1 && b.hyperchargeTimer <= 0) {
+      this.activateHypercharge(b);
+    }
+
+    // Gadget activation (can trigger anytime while walking!)
+    if (wantGadget && b.gadgetCharges > 0 && b.gadgetCooldown <= 0) {
+      this.activateGadget(b, aimAngle);
+    }
+
+    // Super or Primary Attack (or Brawl Ball kick) — works seamlessly while walking!
     if (wantSuper && b.superCharge >= 1) {
       if (b.hasBall) {
         this._kickBall(b, aimAngle, true);
@@ -550,14 +748,168 @@ export class GameEngine {
     }
   }
 
+  activateHypercharge(b) {
+    if (!b.alive || b.hypercharge < 1) return false;
+    b.hypercharge = 0;
+    b.hyperchargeTimer = 5.0;
+    this._spawnExplosion(b.x, b.y, 70, '#be2edd');
+    this.floatingTexts.push({
+      x: b.x,
+      y: b.y - b.radius - 20,
+      text: 'HYPERCHARGE!',
+      color: '#e056fd',
+      life: 1.0,
+      maxLife: 1.0,
+    });
+    this.pushEvent('hypercharge', { isPlayer: b.isPlayer });
+    return true;
+  }
+
+  activateGadget(b, aimAngle = b.angle) {
+    if (!b.alive || b.gadgetCharges <= 0 || b.gadgetCooldown > 0) return false;
+    const g = b.def.gadget;
+    if (!g) return false;
+
+    b.gadgetCharges -= 1;
+    b.gadgetCooldown = 5.0;
+    b.revealTimer = 1.2;
+
+    if (g.type === 'dash') {
+      const dirAngle = Math.hypot(b.vx, b.vy) > 10 ? Math.atan2(b.vy, b.vx) : aimAngle;
+      b.dashState = {
+        dirX: Math.cos(dirAngle),
+        dirY: Math.sin(dirAngle),
+        speed: 780,
+        remainingDist: g.distance || 155,
+        damage: 0,
+        aoeRadius: 0,
+        superChargePerHit: 0,
+        hitIds: new Set(),
+      };
+    } else if (g.type === 'reload_ammo') {
+      b.ammo = Math.min(b.maxAmmo, b.ammo + (g.ammoGain || 2));
+    } else if (g.type === 'self_heal') {
+      this.healBrawler(b, g.healAmount || 1800);
+    } else if (g.type === 'heal_pulse') {
+      this.healBrawler(b, g.healAmount || 1600);
+      for (const ally of this.brawlers) {
+        if (ally.id !== b.id && ally.alive && ally.team === b.team && distance(b, ally) <= (g.radius || 220)) {
+          this.healBrawler(ally, g.healAmount || 1600);
+        }
+      }
+      this._spawnExplosion(b.x, b.y, 85, '#2ecc71');
+    } else if (g.type === 'shield') {
+      b.shieldTimer = g.duration || 3.5;
+      b.shieldRatio = g.shieldRatio || 0.4;
+    } else if (g.type === 'stealth_boost') {
+      b.invisibleTimer = Math.max(b.invisibleTimer, g.duration || 3.0);
+      this.healBrawler(b, g.healAmount || 700);
+      this._spawnExplosion(b.x, b.y, 60, '#a29bfe');
+    } else if (g.type === 'slow_puddle') {
+      this.puddles.push({
+        id: uid(),
+        ownerId: b.id,
+        team: b.team,
+        x: b.x,
+        y: b.y,
+        radius: g.radius || 120,
+        damage: 180,
+        slowFactor: 0.45,
+        color: '#2ecc71',
+        duration: g.duration || 4.0,
+        remaining: g.duration || 4.0,
+        tickTimer: 0.8,
+        superChargePerHit: 0.04,
+      });
+    } else if (g.type === 'aoe_knockback' || g.type === 'aoe_spin') {
+      const dmg = Math.round((g.damage || 1000) * this.getDamageMultiplier(b));
+      for (const other of this.brawlers) {
+        if (other.id === b.id || !other.alive || other.team === b.team) continue;
+        if (distance(b, other) <= (g.radius || 130) + other.radius) {
+          this.damageBrawler(other, dmg, b, {
+            knockback: g.knockback || 0,
+            angle: Math.atan2(other.y - b.y, other.x - b.x),
+            superCharge: 0.14,
+          });
+        }
+      }
+      this._spawnExplosion(b.x, b.y, g.radius || 120, '#e84393');
+    } else if (g.type === 'radial_needles') {
+      const cnt = g.count || 10;
+      for (let i = 0; i < cnt; i++) {
+        const a = (i / cnt) * Math.PI * 2;
+        this._spawnProjectile(
+          b,
+          a,
+          {
+            speed: 700,
+            damage: g.damage || 560,
+            range: g.range || 300,
+            projectileRadius: 6,
+            projectileColor: '#7bed9f',
+            superChargePerHit: 0.07,
+          },
+          false
+        );
+      }
+    } else if (g.type === 'auto_knockback_shot') {
+      const a = this.getAutoAimAngle(b);
+      this._spawnProjectile(
+        b,
+        a,
+        {
+          speed: 980,
+          damage: g.damage || 450,
+          range: 320,
+          projectileRadius: 8,
+          projectileColor: '#ff6b81',
+          knockback: g.knockback || 380,
+          applySlow: 2.0,
+          superChargePerHit: 0.12,
+        },
+        false
+      );
+    } else if (g.type === 'bear_stun') {
+      const bear = this.pets.find((p) => p.ownerId === b.id && p.hp > 0);
+      const origin = bear || b;
+      const dmg = Math.round((g.damage || 500) * this.getDamageMultiplier(b));
+      for (const other of this.brawlers) {
+        if (!other.alive || other.team === b.team) continue;
+        if (distance(origin, other) <= (g.radius || 140) + other.radius) {
+          other.stunTimer = Math.max(other.stunTimer, 1.2);
+          this.damageBrawler(other, dmg, b, { superCharge: 0.1 });
+        }
+      }
+      this._spawnExplosion(origin.x, origin.y, g.radius || 140, '#f1c40f');
+    }
+
+    this.floatingTexts.push({
+      x: b.x,
+      y: b.y - b.radius - 18,
+      text: `⚡ ${g.name.toUpperCase()}`,
+      color: '#68ff4d',
+      life: 0.9,
+      maxLife: 0.9,
+    });
+    this.pushEvent('gadget', { isPlayer: b.isPlayer });
+    return true;
+  }
+
   fireAttack(b, angle, aimDist = 0) {
     if (!b.alive || b.ammo < 1 || b.attackCooldown > 0) return false;
     const cfg = b.def.attack;
     b.ammo -= 1;
-    b.attackCooldown = 0.28;
+    b.attackCooldown = 0.24;
+    b.attackRecoil = 0.16;
     b.outOfCombatTimer = 0;
     b.revealTimer = 1.5;
+    b.invisibleTimer = 0; // Attacking breaks Leon's invisibility just like real Brawl Stars!
     b.angle = angle;
+
+    // Barley Star Power: Medical Use (+400 HP on every attack)
+    if (b.def.starPower?.effect === 'heal_on_attack') {
+      this.healBrawler(b, 400);
+    }
 
     this._executeWeapon(b, angle, aimDist, cfg, false);
     this.pushEvent('shoot', { brawlerId: b.brawlerId, isSuper: false, isPlayer: b.isPlayer });
@@ -568,8 +920,12 @@ export class GameEngine {
     if (!b.alive || b.superCharge < 1) return false;
     const cfg = b.def.superAbility;
     b.superCharge = 0;
+    b.attackRecoil = 0.22;
     b.outOfCombatTimer = 0;
-    b.revealTimer = 1.8;
+    if (cfg.type !== 'invisibility') {
+      b.revealTimer = 1.8;
+      b.invisibleTimer = 0;
+    }
     b.angle = angle;
 
     this._executeWeapon(b, angle, aimDist, cfg, true);
@@ -594,8 +950,60 @@ export class GameEngine {
       for (let i = 1; i < count; i++) {
         b.burstQueue.push({ delay: i * interval, angle, cfg, isSuper });
       }
-    } else if (cfg.type === 'sniper' || cfg.type === 'split') {
+    } else if (cfg.type === 'sniper' || cfg.type === 'split' || cfg.type === 'lifesteal_wave') {
       this._spawnProjectile(b, angle, cfg, isSuper, volleyId);
+    } else if (cfg.type === 'dash_strike') {
+      // Mortis shovel dash attack!
+      b.dashState = {
+        dirX: Math.cos(angle),
+        dirY: Math.sin(angle),
+        speed: 760,
+        remainingDist: cfg.range || 145,
+        damage: Math.round(cfg.damage * this.getDamageMultiplier(b)),
+        aoeRadius: cfg.aoeRadius || 48,
+        superChargePerHit: cfg.superChargePerHit || 0.22,
+        hitIds: new Set(),
+      };
+    } else if (cfg.type === 'invisibility') {
+      // Leon Smoke Bomb Super!
+      b.invisibleTimer = cfg.duration || 6.0;
+      b.revealTimer = 0;
+      this._spawnExplosion(b.x, b.y, 75, '#a29bfe');
+      this.floatingTexts.push({
+        x: b.x,
+        y: b.y - b.radius - 16,
+        text: 'INVISIBLE!',
+        color: '#a29bfe',
+        life: 0.9,
+        maxLife: 0.9,
+      });
+    } else if (cfg.type === 'summon_bear') {
+      // Nita summons Bruce the Bear! (Replaces her previous bear if active)
+      this.pets = this.pets.filter((p) => p.ownerId !== b.id);
+      const dist = aimDist > 40 ? Math.min(cfg.range, aimDist) : 140;
+      const bx = Math.max(TILE_SIZE * 1.5, Math.min(this.map.width - TILE_SIZE * 1.5, b.x + Math.cos(angle) * dist));
+      const by = Math.max(TILE_SIZE * 1.5, Math.min(this.map.height - TILE_SIZE * 1.5, b.y + Math.sin(angle) * dist));
+      const bearHp = Math.round((cfg.bearHp || 4600) * b.statMult);
+      this.pets.push({
+        id: uid(),
+        type: 'bear',
+        name: 'BRUCE',
+        ownerId: b.id,
+        team: b.team,
+        x: bx,
+        y: by,
+        vx: 0,
+        vy: 0,
+        angle,
+        radius: 22,
+        hp: bearHp,
+        maxHp: bearHp,
+        speed: 195,
+        damage: Math.round((cfg.bearDamage || 480) * this.getDamageMultiplier(b)),
+        attackCooldown: 0.3,
+        hitFlash: 0,
+      });
+      this._spawnExplosion(bx, by, 68, '#d35400');
     } else if (cfg.type === 'lob') {
       const dist = aimDist > 40 ? Math.min(cfg.range, aimDist) : cfg.range * 0.78;
       this._spawnLobbed(b, b.x + Math.cos(angle) * dist, b.y + Math.sin(angle) * dist, cfg, isSuper);
@@ -622,7 +1030,6 @@ export class GameEngine {
           this.healBrawler(ally, healAmt);
         }
       }
-      // Visual healing wave particles
       for (let i = 0; i < 18; i++) {
         const a = angle + (i / 17 - 0.5) * (cfg.spreadAngle || 1.0);
         this.particles.push({
@@ -636,22 +1043,18 @@ export class GameEngine {
           maxLife: 0.55,
         });
       }
-    } else if (cfg.type === 'leap' || cfg.type === 'leap_bombs') {
+    } else if (cfg.type === 'leap' || cfg.type === 'leap_bombs' || cfg.type === 'leap_daggers') {
       const dist = aimDist > 40 ? Math.min(cfg.range, aimDist) : cfg.range * 0.85;
       const tx = Math.max(TILE_SIZE * 1.5, Math.min(this.map.width - TILE_SIZE * 1.5, b.x + Math.cos(angle) * dist));
       const ty = Math.max(TILE_SIZE * 1.5, Math.min(this.map.height - TILE_SIZE * 1.5, b.y + Math.sin(angle) * dist));
 
       if (cfg.type === 'leap_bombs') {
-        // Snipa drops 4 bombs at take-off point
-        const bombDmg = Math.round(cfg.damage * this.getDamageMultiplier(b));
         for (let i = 0; i < (cfg.bombCount || 4); i++) {
           const ba = (i / (cfg.bombCount || 4)) * Math.PI * 2;
-          const bx = b.x + Math.cos(ba) * 36;
-          const by = b.y + Math.sin(ba) * 36;
           this._spawnLobbed(
             b,
-            bx,
-            by,
+            b.x + Math.cos(ba) * 36,
+            b.y + Math.sin(ba) * 36,
             {
               damage: cfg.damage,
               aoeRadius: cfg.aoeRadius,
@@ -664,6 +1067,9 @@ export class GameEngine {
             true
           );
         }
+      } else if (cfg.type === 'leap_daggers') {
+        // Crow takeoff ring of poison daggers!
+        this._fireCrowDaggerRing(b, cfg);
       }
 
       b.leapState = {
@@ -672,7 +1078,7 @@ export class GameEngine {
         targetX: tx,
         targetY: ty,
         t: 0,
-        duration: 0.5,
+        duration: 0.48,
         superDef: cfg,
       };
     } else if (cfg.type === 'charge') {
@@ -684,6 +1090,28 @@ export class GameEngine {
         superDef: cfg,
         hitIds: new Set(),
       };
+    }
+  }
+
+  _fireCrowDaggerRing(b, cfg) {
+    const cnt = cfg.daggerCount || 10;
+    for (let i = 0; i < cnt; i++) {
+      const a = (i / cnt) * Math.PI * 2;
+      this._spawnProjectile(
+        b,
+        a,
+        {
+          speed: 860,
+          damage: cfg.damage || 380,
+          poisonDamage: cfg.poisonDamage || 130,
+          poisonTicks: 4,
+          range: 280,
+          projectileRadius: 6,
+          projectileColor: '#7bed9f',
+          superChargePerHit: cfg.superChargePerHit || 0.06,
+        },
+        true
+      );
     }
   }
 
@@ -702,6 +1130,10 @@ export class GameEngine {
             angle: Math.atan2(other.y - b.y, other.x - b.x),
             superCharge: superDef.superChargePerHit,
           });
+          // El Primo Star Power: El Fuego burn!
+          if (b.def.starPower?.effect === 'super_burn') {
+            this._applyPoison(other, 300, 4, b, false);
+          }
         }
       }
       for (const crate of this.crates) {
@@ -709,13 +1141,90 @@ export class GameEngine {
           this._damageCrate(crate, dmg, b);
         }
       }
+      if (this.safes) {
+        const enemySafe = this.safes[b.team === 0 ? 1 : 0];
+        if (enemySafe && enemySafe.hp > 0 && distance(b, enemySafe) <= superDef.aoeRadius + enemySafe.radius) {
+          this._damageSafe(enemySafe, dmg, b);
+        }
+      }
       this._spawnExplosion(b.x, b.y, superDef.aoeRadius, '#ff9f43');
       this.pushEvent('explosion', { isPlayer: b.isPlayer });
+    } else if (superDef.type === 'leap_daggers') {
+      // Crow landing ring of poison daggers!
+      this._fireCrowDaggerRing(b, superDef);
+      this._spawnExplosion(b.x, b.y, 70, '#2ecc71');
+      this.pushEvent('explosion', { isPlayer: b.isPlayer });
+    }
+  }
+
+  _updatePets(dt) {
+    for (let i = this.pets.length - 1; i >= 0; i--) {
+      const pet = this.pets[i];
+      if (pet.hp <= 0) {
+        this._spawnExplosion(pet.x, pet.y, 44, '#a0522d');
+        this.pets.splice(i, 1);
+        continue;
+      }
+      if (pet.hitFlash > 0) pet.hitFlash = Math.max(0, pet.hitFlash - dt);
+      if (pet.attackCooldown > 0) pet.attackCooldown = Math.max(0, pet.attackCooldown - dt);
+
+      // Find nearest enemy brawler or enemy Heist safe
+      let target = null;
+      let bestDist = Infinity;
+      for (const other of this.brawlers) {
+        if (!other.alive || other.team === pet.team) continue;
+        const d = distance(pet, other);
+        if (d < bestDist) {
+          bestDist = d;
+          target = other;
+        }
+      }
+      if (!target && this.safes) {
+        const es = this.safes[pet.team === 0 ? 1 : 0];
+        if (es && es.hp > 0) {
+          target = es;
+          bestDist = distance(pet, es);
+        }
+      }
+
+      if (target) {
+        const dx = target.x - pet.x;
+        const dy = target.y - pet.y;
+        const d = Math.hypot(dx, dy) || 1;
+        pet.angle = Math.atan2(dy, dx);
+        if (d > pet.radius + target.radius + 10) {
+          pet.vx = (dx / d) * pet.speed;
+          pet.vy = (dy / d) * pet.speed;
+          pet.x += pet.vx * dt;
+          pet.y += pet.vy * dt;
+          resolveCircleMapCollision(this.map, pet);
+        } else {
+          pet.vx = 0;
+          pet.vy = 0;
+          if (pet.attackCooldown <= 0) {
+            pet.attackCooldown = 0.65;
+            const owner = this.brawlers.find((x) => x.id === pet.ownerId) || null;
+            if (target.brawlerId) {
+              this.damageBrawler(target, pet.damage, owner, { superCharge: 0.08 });
+            } else {
+              this._damageSafe(target, pet.damage, owner);
+            }
+            // Nita Star Power: Bear With Me heals Nita
+            if (owner && owner.alive && owner.def.starPower?.effect === 'bear_heal') {
+              this.healBrawler(owner, 600);
+            }
+          }
+        }
+      }
     }
   }
 
   _spawnProjectile(owner, angle, cfg, isSuper, volleyId = null) {
     const mult = this.getDamageMultiplier(owner);
+    // Piper Star Power: Ambush (+700 bonus dmg from bush!)
+    const ambushBonus =
+      !isSuper && owner.def.starPower?.effect === 'bush_bonus_damage' && isEntityInBush(this.map, owner) ? 700 : 0;
+
     this.projectiles.push({
       id: uid(),
       ownerId: owner.id,
@@ -729,14 +1238,21 @@ export class GameEngine {
       angle,
       radius: cfg.projectileRadius || 6,
       color: cfg.projectileColor || '#ffe066',
-      damage: Math.round(cfg.damage * mult),
+      damage: Math.round(cfg.damage * mult) + ambushBonus,
       minDamage: cfg.minDamage ? Math.round(cfg.minDamage * mult) : null,
+      reverseSniper: Boolean(cfg.reverseSniper),
       range: cfg.range,
       traveled: 0,
       isSuper,
       breaksWalls: Boolean(cfg.breaksWalls),
       piercing: Boolean(cfg.piercing),
       knockback: cfg.knockback || 0,
+      applySlow: cfg.applySlow || (isSuper && owner.def.starPower?.effect === 'super_slow' ? 3.5 : 0),
+      poisonDamage: cfg.poisonDamage ? Math.round(cfg.poisonDamage * mult) : 0,
+      poisonTicks: cfg.poisonTicks || 0,
+      poisonWeaken: owner.def.starPower?.effect === 'poison_weaken',
+      lifestealRatio: cfg.lifestealRatio || 0,
+      healsAllies: !isSuper && owner.def.starPower?.effect === 'attack_heals_allies' ? 700 : 0,
       superChargePerHit: cfg.superChargePerHit || 0.1,
       splitCount: cfg.type === 'split' ? cfg.splitCount : 0,
       splitDamage: cfg.type === 'split' ? Math.round((cfg.splitDamage || cfg.damage) * mult) : 0,
@@ -768,6 +1284,14 @@ export class GameEngine {
     });
   }
 
+  _applyPoison(target, dmgPerTick, ticks, source, weaken = false) {
+    target.poisonDamage = Math.max(target.poisonDamage, dmgPerTick);
+    target.poisonTicks = Math.max(target.poisonTicks, ticks);
+    target.poisonTickTimer = Math.min(target.poisonTickTimer || 1.0, 1.0);
+    target.poisonSourceId = source ? source.id : null;
+    target.poisonWeaken = target.poisonWeaken || weaken;
+  }
+
   _updateProjectiles(dt) {
     const volleyHits = new Map();
 
@@ -781,7 +1305,6 @@ export class GameEngine {
 
       let remove = false;
 
-      // Wall collision
       const tile = getTileAt(this.map, p.x, p.y);
       if (isSolidForProjectile(tile)) {
         if (p.breaksWalls && tile === '#') {
@@ -791,14 +1314,27 @@ export class GameEngine {
         remove = true;
       }
 
-      // Max range
       if (p.traveled >= p.range) {
         remove = true;
       }
 
-      // Brawler hits
+      const owner = this.brawlers.find((b) => b.id === p.ownerId);
+
+      // Poco Da Capo! ally healing
+      if (!remove && p.healsAllies > 0) {
+        for (const ally of this.brawlers) {
+          if (!ally.alive || ally.id === p.ownerId || ally.team !== p.team) continue;
+          const allyKey = `heal_${ally.id}`;
+          if (p.hitIds.has(allyKey)) continue;
+          if (distance(p, ally) <= p.radius + ally.radius) {
+            p.hitIds.add(allyKey);
+            this.healBrawler(ally, p.healsAllies);
+          }
+        }
+      }
+
+      // Enemy Brawler hits
       if (!remove) {
-        const owner = this.brawlers.find((b) => b.id === p.ownerId);
         for (const target of this.brawlers) {
           if (!target.alive || target.team === p.team) continue;
           if (p.hitIds.has(target.id)) continue;
@@ -814,11 +1350,16 @@ export class GameEngine {
               volleyHits.set(`${p.volleyId}:${target.id}`, true);
             }
 
-            // Sniper distance scaling (Snipa)
             let dmg = p.damage;
             if (p.minDamage !== null) {
               const ratio = Math.min(1, p.traveled / p.range);
-              dmg = Math.round(p.minDamage + (p.damage - p.minDamage) * ratio);
+              if (p.reverseSniper) {
+                // Leon blades deal MAX damage close-up and less at long range
+                dmg = Math.round(p.damage - (p.damage - p.minDamage) * ratio);
+              } else {
+                // Piper deals MAX damage at long range
+                dmg = Math.round(p.minDamage + (p.damage - p.minDamage) * ratio);
+              }
             }
 
             this.damageBrawler(target, dmg, owner, {
@@ -826,6 +1367,17 @@ export class GameEngine {
               angle: p.angle,
               superCharge: p.superChargePerHit,
             });
+
+            if (p.applySlow > 0) {
+              target.slowFactor = Math.min(target.slowFactor, 0.55);
+              target.slowTimer = Math.max(target.slowTimer, p.applySlow);
+            }
+            if (p.poisonTicks > 0) {
+              this._applyPoison(target, p.poisonDamage, p.poisonTicks, owner, p.poisonWeaken);
+            }
+            if (p.lifestealRatio > 0 && owner && owner.alive) {
+              this.healBrawler(owner, Math.round(dmg * p.lifestealRatio));
+            }
 
             if (!p.piercing) {
               remove = true;
@@ -835,9 +1387,36 @@ export class GameEngine {
         }
       }
 
-      // Crate hits (Showdown)
+      // Pet hits (e.g. Bruce the Bear)
       if (!remove) {
-        const owner = this.brawlers.find((b) => b.id === p.ownerId);
+        for (const pet of this.pets) {
+          if (pet.hp <= 0 || pet.team === p.team || p.hitIds.has(`pet_${pet.id}`)) continue;
+          if (distance(p, pet) <= p.radius + pet.radius) {
+            p.hitIds.add(`pet_${pet.id}`);
+            pet.hp = Math.max(0, pet.hp - p.damage);
+            pet.hitFlash = 0.12;
+            if (!p.piercing) {
+              remove = true;
+              break;
+            }
+          }
+        }
+      }
+
+      // Heist Safe hits
+      if (!remove && this.safes) {
+        const enemySafe = this.safes[p.team === 0 ? 1 : 0];
+        if (enemySafe && enemySafe.hp > 0 && !p.hitIds.has(`safe_${enemySafe.id}`)) {
+          if (distance(p, enemySafe) <= p.radius + enemySafe.radius) {
+            p.hitIds.add(`safe_${enemySafe.id}`);
+            this._damageSafe(enemySafe, p.damage, owner);
+            if (!p.piercing) remove = true;
+          }
+        }
+      }
+
+      // Showdown Crate hits
+      if (!remove) {
         for (const crate of this.crates) {
           if (crate.hp <= 0 || p.hitIds.has(`crate_${crate.id}`)) continue;
           if (distance(p, crate) <= p.radius + crate.radius) {
@@ -852,7 +1431,6 @@ export class GameEngine {
       }
 
       if (remove) {
-        // Cacto split spikes!
         if (p.splitCount > 0) {
           for (let s = 0; s < p.splitCount; s++) {
             const sa = p.angle + (s / p.splitCount) * Math.PI * 2;
@@ -871,12 +1449,19 @@ export class GameEngine {
               color: '#7bed9f',
               damage: p.splitDamage,
               minDamage: null,
+              reverseSniper: false,
               range: p.splitRange,
               traveled: 0,
               isSuper: false,
               breaksWalls: false,
               piercing: false,
               knockback: 0,
+              applySlow: 0,
+              poisonDamage: 0,
+              poisonTicks: 0,
+              poisonWeaken: false,
+              lifestealRatio: 0,
+              healsAllies: 0,
               superChargePerHit: 0.1,
               splitCount: 0,
               splitDamage: 0,
@@ -909,7 +1494,6 @@ export class GameEngine {
           for (const t of broken) this._spawnWallDebris(t.x, t.y);
         }
 
-        // Instant splash damage
         for (const target of this.brawlers) {
           if (!target.alive || target.team === l.team) continue;
           if (distance({ x: l.targetX, y: l.targetY }, target) <= l.cfg.aoeRadius + target.radius) {
@@ -925,8 +1509,17 @@ export class GameEngine {
             this._damageCrate(crate, dmg, owner);
           }
         }
+        if (this.safes) {
+          const enemySafe = this.safes[l.team === 0 ? 1 : 0];
+          if (
+            enemySafe &&
+            enemySafe.hp > 0 &&
+            distance({ x: l.targetX, y: l.targetY }, enemySafe) <= l.cfg.aoeRadius + enemySafe.radius
+          ) {
+            this._damageSafe(enemySafe, dmg, owner);
+          }
+        }
 
-        // Persistent puddle (Lobbo / Cacto Super)
         if (l.cfg.puddleDuration > 0) {
           this.puddles.push({
             id: uid(),
@@ -942,6 +1535,7 @@ export class GameEngine {
             remaining: l.cfg.puddleDuration,
             tickTimer: 0.85,
             superChargePerHit: l.cfg.superChargePerHit || 0.1,
+            isSuperPuddle: l.isSuper,
           });
         }
 
@@ -957,7 +1551,6 @@ export class GameEngine {
       pd.remaining -= dt;
       pd.tickTimer -= dt;
 
-      // Apply slow continuously
       if (pd.slowFactor < 1) {
         for (const target of this.brawlers) {
           if (!target.alive || target.team === pd.team) continue;
@@ -971,12 +1564,22 @@ export class GameEngine {
       if (pd.tickTimer <= 0) {
         pd.tickTimer = 0.85;
         const owner = this.brawlers.find((b) => b.id === pd.ownerId);
+
+        // Spike Star Power: Fertilize (heals 800 HP/s inside own Super!)
+        if (
+          owner &&
+          owner.alive &&
+          pd.isSuperPuddle &&
+          owner.def.starPower?.effect === 'super_self_heal' &&
+          distance(pd, owner) <= pd.radius + owner.radius
+        ) {
+          this.healBrawler(owner, 800);
+        }
+
         for (const target of this.brawlers) {
           if (!target.alive || target.team === pd.team) continue;
           if (distance(pd, target) <= pd.radius + target.radius * 0.5) {
-            this.damageBrawler(target, pd.damage, owner, {
-              superCharge: pd.superChargePerHit * 0.6,
-            });
+            this.damageBrawler(target, pd.damage, owner, { superCharge: pd.superChargePerHit * 0.6 });
           }
         }
       }
@@ -990,11 +1593,16 @@ export class GameEngine {
   damageBrawler(target, amount, attacker = null, opts = {}) {
     if (!target.alive || target.invulnTimer > 0) return;
 
-    const dmg = Math.max(1, Math.round(amount));
+    // Damage reduction shields (Crow Gadget / Hypercharge 25% shield)
+    let shieldFactor = 1.0;
+    if (target.shieldTimer > 0) shieldFactor *= 1 - target.shieldRatio;
+    if (target.hyperchargeTimer > 0) shieldFactor *= 0.75;
+
+    const dmg = Math.max(1, Math.round(amount * shieldFactor));
     target.hp = Math.max(0, target.hp - dmg);
-    target.hitFlash = 0.15;
+    target.hitFlash = 0.14;
     target.outOfCombatTimer = 0;
-    target.revealTimer = 1.5;
+    if (!opts.isDot) target.revealTimer = 1.5;
 
     if (opts.knockback && typeof opts.angle === 'number') {
       target.knockVx += Math.cos(opts.angle) * opts.knockback;
@@ -1009,6 +1617,14 @@ export class GameEngine {
         if (prevSuper < 1 && attacker.superCharge >= 1 && attacker.isPlayer) {
           this.pushEvent('super_ready');
         }
+        // Charge Hypercharge at ~45% of Super charge rate (when not active)
+        if (attacker.hyperchargeTimer <= 0) {
+          const prevHyper = attacker.hypercharge;
+          attacker.hypercharge = Math.min(1, attacker.hypercharge + opts.superCharge * 0.45);
+          if (prevHyper < 1 && attacker.hypercharge >= 1 && attacker.isPlayer) {
+            this.pushEvent('hyper_ready');
+          }
+        }
       }
     }
 
@@ -1016,9 +1632,9 @@ export class GameEngine {
       x: target.x + (this._rand() - 0.5) * 18,
       y: target.y - target.radius - 8,
       text: `-${dmg}`,
-      color: target.isPlayer ? '#ff4757' : '#ffffff',
-      life: 0.75,
-      maxLife: 0.75,
+      color: opts.isDot ? '#7bed9f' : target.isPlayer ? '#ff4757' : '#ffffff',
+      life: 0.72,
+      maxLife: 0.72,
     });
 
     if (attacker?.isPlayer || target.isPlayer) {
@@ -1074,16 +1690,56 @@ export class GameEngine {
     }
   }
 
+  _damageSafe(safe, amount, attacker) {
+    if (safe.hp <= 0) return;
+    const dmg = Math.max(1, Math.round(amount));
+    safe.hp = Math.max(0, safe.hp - dmg);
+    safe.hitFlash = 0.14;
+    if (attacker) {
+      attacker.damageDealt += dmg;
+      attacker.superCharge = Math.min(1, attacker.superCharge + 0.05);
+    }
+    this.floatingTexts.push({
+      x: safe.x + (this._rand() - 0.5) * 24,
+      y: safe.y - safe.radius - 10,
+      text: `-${dmg}`,
+      color: '#ffe066',
+      life: 0.7,
+      maxLife: 0.7,
+    });
+    if (attacker?.isPlayer) this.pushEvent('hit', { isPlayerHit: false });
+
+    if (safe.hp <= 0) {
+      this._spawnExplosion(safe.x, safe.y, 110, '#ffd32a');
+      this.status = 'ended';
+      this.winnerTeam = safe.team === 1 ? 0 : 1;
+      this.endReason = this.winnerTeam === 0 ? 'SAFE DESTROYED!' : 'DEFEAT!';
+      this.pushEvent('goal', { scoringTeam: this.winnerTeam });
+    }
+  }
+
   _killBrawler(victim, killer) {
     victim.alive = false;
     victim.deaths += 1;
     victim.respawnTimer = 4.0;
     victim.leapState = null;
     victim.chargeState = null;
+    victim.dashState = null;
     victim.burstQueue = [];
+    victim.poisonTicks = 0;
+    victim.invisibleTimer = 0;
 
     if (killer && killer.id !== victim.id) {
       killer.kills += 1;
+      // Mortis Star Power: Creepy Harvest (+1800 HP on elimination)
+      if (killer.alive && killer.def.starPower?.effect === 'heal_on_kill') {
+        this.healBrawler(killer, 1800);
+      }
+      // Bots occasionally celebrate with an Emote Pin!
+      if (!killer.isPlayer && this._rand() < 0.35) {
+        this.triggerPin(killer, BOT_PINS[Math.floor(this._rand() * BOT_PINS.length)]);
+      }
+
       this.killFeed.unshift({
         killer: killer.name,
         killerTeam: killer.team,
@@ -1097,7 +1753,6 @@ export class GameEngine {
     this._spawnExplosion(victim.x, victim.y, 58, victim.def.colors.primary);
     this.pushEvent('kill', { isPlayerVictim: victim.isPlayer, isPlayerKiller: Boolean(killer?.isPlayer) });
 
-    // Drop Gems in Gem Grab
     if (this.mode.id === 'gem_grab' && victim.gems > 0) {
       for (let i = 0; i < victim.gems; i++) {
         const a = (i / victim.gems) * Math.PI * 2 + this._rand() * 0.5;
@@ -1116,7 +1771,6 @@ export class GameEngine {
       victim.gems = 0;
     }
 
-    // Drop Power Cubes in Showdown
     if (this.mode.isSolo) {
       const dropCount = Math.min(5, 1 + Math.floor(victim.powerCubes / 2));
       for (let i = 0; i < dropCount; i++) {
@@ -1148,7 +1802,6 @@ export class GameEngine {
       }
     }
 
-    // Drop Ball in Brawl Ball
     if (this.mode.id === 'brawl_ball' && victim.hasBall && this.ball) {
       victim.hasBall = false;
       this.ball.carrierId = null;
@@ -1158,11 +1811,35 @@ export class GameEngine {
       this.ball.vy = (this._rand() - 0.5) * 120;
     }
 
-    // Bounty star scoring
     if (this.mode.id === 'bounty' && killer && killer.team !== victim.team) {
       this.scores[killer.team] = (this.scores[killer.team] || 0) + victim.bountyStars;
       killer.bountyStars = Math.min(7, killer.bountyStars + 1);
       victim.bountyStars = 2;
+    }
+
+    // Knockout round elimination check!
+    if (this.mode.id === 'knockout') {
+      const blueAlive = this.brawlers.filter((b) => b.team === 0 && b.alive).length;
+      const redAlive = this.brawlers.filter((b) => b.team === 1 && b.alive).length;
+      if (blueAlive === 0 || redAlive === 0) {
+        const roundWinner = blueAlive > 0 ? 0 : 1;
+        this._finishKnockoutRound(roundWinner);
+      }
+    }
+  }
+
+  _finishKnockoutRound(roundWinner) {
+    this.scores[roundWinner] = (this.scores[roundWinner] || 0) + 1;
+    this.goalBannerText = roundWinner === 0 ? `ROUND ${this.roundNumber} WON!` : `ROUND ${this.roundNumber} LOST!`;
+    this.pushEvent('goal', { scoringTeam: roundWinner });
+
+    if (this.scores[roundWinner] >= 2) {
+      this.status = 'ended';
+      this.winnerTeam = roundWinner;
+      this.endReason = roundWinner === 0 ? 'KNOCKOUT VICTORY!' : 'DEFEAT!';
+    } else {
+      this.roundNumber += 1;
+      this.goalPauseTimer = 2.0;
     }
   }
 
@@ -1176,6 +1853,9 @@ export class GameEngine {
     b.outOfCombatTimer = 0;
     b.knockVx = 0;
     b.knockVy = 0;
+    b.poisonTicks = 0;
+    b.invisibleTimer = 0;
+    b.stunTimer = 0;
     b.hasBall = false;
   }
 
@@ -1224,7 +1904,6 @@ export class GameEngine {
 
   _updateModeLogic(dt) {
     if (this.mode.id === 'gem_grab') {
-      // Gem mine spawns a gem every 7 seconds (max 29 on map)
       this.gemSpawnTimer -= dt;
       if (this.gemSpawnTimer <= 0 && this.map.gemMine) {
         this.gemSpawnTimer = 6.5;
@@ -1271,10 +1950,11 @@ export class GameEngine {
         this.countdownTeam = null;
         this.countdownTimer = 0;
       }
-    } else if (this.mode.isSolo) {
-      // Closing poison cloud in Solo Showdown
-      if (this.time > 12) {
-        this.poisonInset = Math.min(Math.floor(this.map.cols / 2) - 2, (this.time - 12) * 0.14);
+    } else if (this.mode.isSolo || this.mode.id === 'knockout') {
+      const startDelay = this.mode.id === 'knockout' ? 22 : 12;
+      const clock = this.mode.id === 'knockout' ? this.roundTime : this.time;
+      if (clock > startDelay) {
+        this.poisonInset = Math.min(Math.floor(this.map.cols / 2) - 2, (clock - startDelay) * 0.16);
       }
       this.poisonTimer += dt;
       if (this.poisonTimer >= 1.0) {
@@ -1322,7 +2002,6 @@ export class GameEngine {
         ball.superKicked = false;
       }
 
-      // Bounce off walls
       const prevX = ball.x;
       const prevY = ball.y;
       const hit = resolveCircleMapCollision(this.map, ball, true);
@@ -1331,7 +2010,6 @@ export class GameEngine {
         if (Math.abs(ball.y - prevY) > 0.1) ball.vy *= -0.7;
       }
 
-      // Check pickup
       if (ball.pickupCooldown <= 0) {
         for (const b of this.brawlers) {
           if (!b.alive || b.leapState) continue;
@@ -1346,13 +2024,10 @@ export class GameEngine {
       }
     }
 
-    // Check Goal Scoring
     const tile = getTileAt(this.map, ball.x, ball.y);
     if (tile === '1') {
-      // Scored in Blue's top goal -> Red scores!
       this._scoreGoal(1);
     } else if (tile === '2') {
-      // Scored in Red's bottom goal -> Blue scores!
       this._scoreGoal(0);
     }
   }
@@ -1384,7 +2059,7 @@ export class GameEngine {
     }
   }
 
-  _resetAfterGoal() {
+  _resetAfterPause() {
     this.goalBannerText = '';
     for (const b of this.brawlers) {
       this._respawnBrawler(b);
@@ -1392,6 +2067,14 @@ export class GameEngine {
     this.projectiles = [];
     this.lobbed = [];
     this.puddles = [];
+    this.pets = [];
+
+    if (this.mode.id === 'knockout') {
+      this.roundTime = 0;
+      this.poisonInset = 0;
+      this.timeRemaining = this.mode.matchDuration;
+    }
+
     if (this.ball && this.map.centerObj) {
       this.ball.x = this.map.centerObj.x;
       this.ball.y = this.map.centerObj.y;
@@ -1403,6 +2086,14 @@ export class GameEngine {
   }
 
   _finishOnTimeExpired() {
+    if (this.mode.id === 'knockout') {
+      const blueAlive = this.brawlers.filter((b) => b.team === 0 && b.alive).length;
+      const redAlive = this.brawlers.filter((b) => b.team === 1 && b.alive).length;
+      const roundWinner = blueAlive >= redAlive ? 0 : 1;
+      this._finishKnockoutRound(roundWinner);
+      return;
+    }
+
     this.status = 'ended';
     if (this.mode.id === 'gem_grab') {
       const bGems = this.getTeamGems(0);
@@ -1411,6 +2102,17 @@ export class GameEngine {
         this.winnerTeam = 0;
         this.endReason = 'VICTORY!';
       } else if (rGems > bGems) {
+        this.winnerTeam = 1;
+        this.endReason = 'DEFEAT!';
+      } else {
+        this.winnerTeam = 'draw';
+        this.endReason = 'DRAW!';
+      }
+    } else if (this.mode.id === 'heist' && this.safes) {
+      if (this.safes[0].hp > this.safes[1].hp) {
+        this.winnerTeam = 0;
+        this.endReason = 'VICTORY!';
+      } else if (this.safes[1].hp > this.safes[0].hp) {
         this.winnerTeam = 1;
         this.endReason = 'DEFEAT!';
       } else {
@@ -1463,16 +2165,17 @@ export class GameEngine {
       const idx = Math.max(0, Math.min(rankTrophies.length - 1, this.playerRank - 1));
       const trophyDelta = rankTrophies[idx];
       const victory = this.playerRank <= 4;
-      const coinReward = Math.max(20, 120 - (this.playerRank - 1) * 10);
-      return { victory, trophyDelta, coinReward, rank: this.playerRank };
+      const coinReward = Math.max(25, 130 - (this.playerRank - 1) * 10);
+      const ppReward = Math.max(10, 45 - (this.playerRank - 1) * 4);
+      return { victory, trophyDelta, coinReward, ppReward, rank: this.playerRank };
     }
     if (this.winnerTeam === 0) {
-      return { victory: true, trophyDelta: 8, coinReward: 85 };
+      return { victory: true, trophyDelta: 8, coinReward: 95, ppReward: 35 };
     }
     if (this.winnerTeam === 'draw') {
-      return { victory: false, trophyDelta: 0, coinReward: 40 };
+      return { victory: false, trophyDelta: 0, coinReward: 45, ppReward: 20 };
     }
-    return { victory: false, trophyDelta: -4, coinReward: 30 };
+    return { victory: false, trophyDelta: -4, coinReward: 35, ppReward: 15 };
   }
 
   _computeBotAI(b, dt) {
@@ -1483,7 +2186,6 @@ export class GameEngine {
     }
     b.ai.shootCooldown = Math.max(0, b.ai.shootCooldown - dt);
 
-    // Find nearest visible enemy
     let nearestEnemy = null;
     let nearestEnemyDist = Infinity;
     for (const other of this.brawlers) {
@@ -1502,21 +2204,47 @@ export class GameEngine {
     let moveY = 0;
     let attack = false;
     let superAttack = false;
+    let gadget = false;
+    let hypercharge = false;
     let aimAngle = b.angle;
     let aimDist = 0;
 
-    // 1. Showdown poison avoidance
+    if (b.hypercharge >= 1 && nearestEnemy && nearestEnemyDist < 360) {
+      hypercharge = true;
+    }
+    if (b.gadgetCharges > 0 && b.gadgetCooldown <= 0 && b.hp < b.maxHp * 0.5 && nearestEnemy) {
+      gadget = true;
+    }
+
     const safeMin = (this.poisonInset + 2.5) * TILE_SIZE;
     const inPoisonDanger =
-      this.mode.isSolo &&
+      (this.mode.isSolo || this.mode.id === 'knockout') &&
+      this.poisonInset > 0 &&
       (b.x < safeMin || b.x > this.map.width - safeMin || b.y < safeMin || b.y > this.map.height - safeMin);
 
     if (inPoisonDanger) {
       targetX = this.map.width / 2;
       targetY = this.map.height / 2;
+    } else if (this.mode.id === 'heist' && this.safes) {
+      const enemySafe = this.safes[b.team === 0 ? 1 : 0];
+      if (enemySafe && enemySafe.hp > 0) {
+        const dSafe = distance(b, enemySafe);
+        if (!nearestEnemy || dSafe < nearestEnemyDist + 100) {
+          targetX = enemySafe.x;
+          targetY = enemySafe.y;
+          if (dSafe <= b.def.attack.range * 0.95 && b.ai.shootCooldown <= 0) {
+            aimAngle = Math.atan2(enemySafe.y - b.y, enemySafe.x - b.x);
+            aimDist = dSafe;
+            attack = true;
+            b.ai.shootCooldown = 0.45;
+          }
+        } else {
+          targetX = nearestEnemy.x;
+          targetY = nearestEnemy.y;
+        }
+      }
     } else if (this.mode.id === 'brawl_ball' && this.ball) {
       if (b.hasBall) {
-        // Carry ball toward enemy goal!
         targetX = this.map.width / 2;
         targetY = b.team === 0 ? this.map.height - TILE_SIZE * 1.5 : TILE_SIZE * 1.5;
         const distToGoal = Math.hypot(targetX - b.x, targetY - b.y);
@@ -1533,7 +2261,6 @@ export class GameEngine {
         targetY = nearestEnemy.y;
       }
     } else {
-      // Look for nearby pickup (gem, power cube, bounty star)
       let nearestPickup = null;
       let bestPkDist = 360;
       for (const pk of this.pickups) {
@@ -1544,19 +2271,16 @@ export class GameEngine {
         }
       }
 
-      if (b.hp < b.maxHp * 0.3 && nearestEnemy) {
-        // Retreat toward spawn when low HP
+      if (b.hp < b.maxHp * 0.28 && nearestEnemy) {
         targetX = b.spawnX;
         targetY = b.spawnY;
       } else if (this.mode.id === 'gem_grab' && b.gems >= 6) {
-        // Gem carrier plays safe near home side
         targetX = b.spawnX;
         targetY = b.spawnY + (b.team === 0 ? TILE_SIZE * 3 : -TILE_SIZE * 3);
       } else if (nearestPickup) {
         targetX = nearestPickup.x;
         targetY = nearestPickup.y;
       } else if (this.mode.isSolo) {
-        // Look for nearby crate to smash
         let nearestCrate = null;
         let bestCrateDist = 340;
         for (const c of this.crates) {
@@ -1586,7 +2310,6 @@ export class GameEngine {
       }
     }
 
-    // Move toward target with strafing if in combat range
     const dx = targetX - b.x;
     const dy = targetY - b.y;
     const distToTarget = Math.hypot(dx, dy);
@@ -1601,17 +2324,14 @@ export class GameEngine {
       const toEnemyX = (nearestEnemy.x - b.x) / (nearestEnemyDist || 1);
       const toEnemyY = (nearestEnemy.y - b.y) / (nearestEnemyDist || 1);
 
-      if (nearestEnemyDist < idealRange * 0.75 && b.def.title !== 'Tank') {
-        // Kite backward + strafe
+      if (nearestEnemyDist < idealRange * 0.75 && b.def.title !== 'Tank' && b.def.title !== 'Assassin') {
         moveX = -toEnemyX * 0.6 + -toEnemyY * b.ai.strafeDir * 0.8;
         moveY = -toEnemyY * 0.6 + toEnemyX * b.ai.strafeDir * 0.8;
       } else if (nearestEnemyDist < b.def.attack.range) {
-        // Strafe around target
         moveX = moveX * 0.4 + -toEnemyY * b.ai.strafeDir * 0.7;
         moveY = moveY * 0.4 + toEnemyX * b.ai.strafeDir * 0.7;
       }
 
-      // Shoot at enemy
       if (nearestEnemyDist <= b.def.attack.range * 1.05 && b.ai.shootCooldown <= 0) {
         const inaccuracy = (this._rand() - 0.5) * 0.16;
         aimAngle = Math.atan2(nearestEnemy.y - b.y, nearestEnemy.x - b.x) + inaccuracy;
@@ -1625,7 +2345,7 @@ export class GameEngine {
       }
     }
 
-    return { moveX, moveY, aimAngle, aimDist, attack, superAttack };
+    return { moveX, moveY, aimAngle, aimDist, attack, superAttack, gadget, hypercharge };
   }
 
   _spawnWallDebris(x, y) {
@@ -1648,7 +2368,7 @@ export class GameEngine {
   _spawnExplosion(x, y, radius, color) {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + this._rand() * 0.3;
-      const sp = (radius * 1.8) * (0.4 + this._rand() * 0.8);
+      const sp = radius * 1.8 * (0.4 + this._rand() * 0.8);
       this.particles.push({
         x,
         y,

@@ -463,6 +463,169 @@ export function buildBrawlerModel(brawlerId) {
     weaponPivot.position.set(0, -0.18, 0.22);
     weaponPivot.add(buildGunbrella());
     rightArm.add(weaponPivot);
+  } else if (brawlerId === 'nita') {
+    const skin = toonMat(0xd99b66);
+    const redHood = toonMat(0xc0392b);
+    const darkRed = toonMat(0x7b241c);
+    const cyan = toonMat(0x1abc9c);
+    const gold = toonMat(0xf1c40f);
+    const white = toonMat(0xffffff);
+
+    leftLeg.position.set(-0.17, 0.38, 0);
+    rightLeg.position.set(0.17, 0.38, 0);
+    for (const leg of [leftLeg, rightLeg]) {
+      addMesh(leg, new THREE.CylinderGeometry(0.1, 0.09, 0.24, 10), skin, [0, -0.1, 0]);
+      addMesh(leg, new THREE.BoxGeometry(0.19, 0.16, 0.26), darkRed, [0, -0.28, 0.04]);
+    }
+
+    // Shaman tunic + cyan belt + golden pendant
+    addMesh(bodyGroup, new THREE.ConeGeometry(0.4, 0.56, 16), redHood, [0, 0.62, 0]);
+    addMesh(bodyGroup, new THREE.CylinderGeometry(0.32, 0.35, 0.1, 14), cyan, [0, 0.48, 0]);
+    addMesh(bodyGroup, new THREE.OctahedronGeometry(0.09, 0), gold, [0, 0.78, 0.29]);
+
+    // Iconic Red Bear-Head Hood!
+    headGroup.position.set(0, 1.2, 0);
+    addMesh(headGroup, new THREE.SphereGeometry(0.35, 16, 14), skin, [0, -0.05, 0.04]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.44, 18, 14), redHood, [0, 0.06, -0.03]);
+    // Bear hood snout & yellow bear eyes on top of hood
+    addMesh(headGroup, new THREE.SphereGeometry(0.17, 12, 10), darkRed, [0, 0.16, 0.35]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.06, 8, 8), darkMat, [0, 0.2, 0.49]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.065, 10, 8), gold, [-0.15, 0.25, 0.36]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.065, 10, 8), gold, [0.15, 0.25, 0.36]);
+    // Round bear ears
+    addMesh(headGroup, new THREE.SphereGeometry(0.14, 12, 10), redHood, [-0.34, 0.38, 0.02]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.14, 12, 10), redHood, [0.34, 0.38, 0.02]);
+    // Bear teeth rim
+    for (const tx of [-0.12, 0, 0.12]) {
+      addMesh(headGroup, new THREE.ConeGeometry(0.04, 0.09, 5), white, [tx, -0.06, 0.37], [Math.PI, 0, 0]);
+    }
+
+    // Bear-claw hands
+    leftArm.position.set(-0.38, 0.8, 0);
+    rightArm.position.set(0.38, 0.8, 0);
+    addMesh(leftArm, new THREE.CapsuleGeometry(0.095, 0.26, 6, 10), skin, [0, -0.14, 0.12], [-0.7, 0, 0.2]);
+    addMesh(rightArm, new THREE.CapsuleGeometry(0.095, 0.26, 6, 10), skin, [0, -0.14, 0.12], [-0.7, 0, -0.2]);
+    rightArm.add(weaponPivot);
+  } else if (brawlerId === 'mortis') {
+    const pale = toonMat(0xdfe6e9);
+    const coat = toonMat(0x5b2c6f);
+    const hatMat = toonMat(0x1b1e26);
+    const magenta = toonMat(0xe84393);
+    const gold = toonMat(0xf1c40f);
+    const metal = toonMat(0x95a5a6);
+
+    leftLeg.position.set(-0.15, 0.42, 0);
+    rightLeg.position.set(0.15, 0.42, 0);
+    for (const leg of [leftLeg, rightLeg]) {
+      addMesh(leg, new THREE.CylinderGeometry(0.08, 0.075, 0.3, 10), hatMat, [0, -0.1, 0]);
+      addMesh(leg, new THREE.BoxGeometry(0.17, 0.16, 0.28), hatMat, [0, -0.32, 0.05]);
+    }
+
+    // Long Victorian purple vampire coat + high collar + bat cape
+    addMesh(bodyGroup, new THREE.ConeGeometry(0.36, 0.68, 14), coat, [0, 0.68, 0]);
+    addMesh(bodyGroup, new THREE.BoxGeometry(0.28, 0.22, 0.12), magenta, [0, 0.96, -0.16]);
+    addMesh(bodyGroup, new THREE.BoxGeometry(0.56, 0.56, 0.06), coat, [0, 0.68, -0.28], [0.22, 0, 0]);
+
+    // Pale face + Iconic Tall Black Top Hat!
+    headGroup.position.set(0, 1.28, 0);
+    addMesh(headGroup, new THREE.SphereGeometry(0.34, 16, 14), pale, [0, 0, 0]);
+    addEyes(headGroup, 0.03, 0.31);
+    // Top hat brim + tall crown + magenta band
+    addMesh(headGroup, new THREE.CylinderGeometry(0.5, 0.5, 0.06, 18), hatMat, [0, 0.26, 0]);
+    addMesh(headGroup, new THREE.CylinderGeometry(0.3, 0.26, 0.52, 16), hatMat, [0, 0.52, 0]);
+    addMesh(headGroup, new THREE.CylinderGeometry(0.28, 0.27, 0.1, 16), magenta, [0, 0.33, 0]);
+
+    // Arms + Signature Shovel with Golden Lantern!
+    leftArm.position.set(-0.35, 0.86, 0);
+    rightArm.position.set(0.35, 0.86, 0);
+    addMesh(leftArm, new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), coat, [0, -0.14, 0.08], [-0.4, 0, 0.15]);
+    addMesh(rightArm, new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), coat, [0, -0.14, 0.14], [-0.95, 0, -0.1]);
+    weaponPivot.position.set(0, -0.18, 0.24);
+    const shovel = new THREE.Group();
+    addMesh(shovel, new THREE.CylinderGeometry(0.035, 0.035, 1.15, 8), toonMat(0x784212), [0, 0, 0.22], [Math.PI / 2, 0, 0]);
+    addMesh(shovel, new THREE.BoxGeometry(0.26, 0.06, 0.32), metal, [0, 0, 0.84]);
+    addMesh(shovel, new THREE.SphereGeometry(0.085, 10, 8), gold, [0, -0.1, 0.55]);
+    weaponPivot.add(shovel);
+    rightArm.add(weaponPivot);
+  } else if (brawlerId === 'crow') {
+    const feathers = toonMat(0x222f3e);
+    const jacket = toonMat(0x161c24);
+    const beak = toonMat(0xf1c40f);
+    const poisonGreen = new THREE.MeshBasicMaterial({ color: 0x2ecc71 });
+    const white = toonMat(0xecf0f1);
+
+    leftLeg.position.set(-0.15, 0.42, 0);
+    rightLeg.position.set(0.15, 0.42, 0);
+    for (const leg of [leftLeg, rightLeg]) {
+      addMesh(leg, new THREE.CylinderGeometry(0.08, 0.07, 0.3, 10), toonMat(0x34495e), [0, -0.1, 0]);
+      addMesh(leg, new THREE.BoxGeometry(0.18, 0.15, 0.26), bootMat, [0, -0.32, 0.04]);
+    }
+
+    // Sleek black leather biker jacket + white zipper X
+    addMesh(bodyGroup, new THREE.CylinderGeometry(0.28, 0.26, 0.52, 14), jacket, [0, 0.69, 0]);
+    addMesh(bodyGroup, new THREE.BoxGeometry(0.32, 0.05, 0.06), white, [0, 0.72, 0.26], [0, 0, 0.65]);
+    addMesh(bodyGroup, new THREE.BoxGeometry(0.32, 0.05, 0.06), white, [0, 0.72, 0.26], [0, 0, -0.65]);
+
+    // Crow bird head + sharp golden beak + head tuft!
+    headGroup.position.set(0, 1.24, 0);
+    addMesh(headGroup, new THREE.SphereGeometry(0.35, 16, 14), feathers, [0, 0, 0]);
+    addEyes(headGroup, 0.06, 0.32);
+    // Golden beak
+    addMesh(headGroup, new THREE.ConeGeometry(0.14, 0.36, 8), beak, [0, -0.04, 0.42], [Math.PI / 2 + 0.15, 0, 0]);
+    // Spiky feather mohawk
+    addMesh(headGroup, new THREE.ConeGeometry(0.12, 0.32, 6), feathers, [0, 0.36, -0.05], [-0.4, 0, 0]);
+    addMesh(headGroup, new THREE.ConeGeometry(0.1, 0.28, 6), feathers, [0, 0.28, -0.22], [-0.85, 0, 0]);
+
+    // Arms + Dual Glowing Green Poison Daggers!
+    leftArm.position.set(-0.36, 0.84, 0);
+    rightArm.position.set(0.36, 0.84, 0);
+    addMesh(leftArm, new THREE.CapsuleGeometry(0.08, 0.26, 6, 10), jacket, [0, -0.14, 0.12], [-0.85, 0, 0.15]);
+    addMesh(rightArm, new THREE.CapsuleGeometry(0.08, 0.26, 6, 10), jacket, [0, -0.14, 0.12], [-0.85, 0, -0.15]);
+    addMesh(leftArm, new THREE.ConeGeometry(0.055, 0.36, 6), poisonGreen, [0, -0.18, 0.36], [Math.PI / 2, 0, 0]);
+    weaponPivot.position.set(0, -0.18, 0.28);
+    addMesh(weaponPivot, new THREE.ConeGeometry(0.055, 0.38, 6), poisonGreen, [0, 0, 0.12], [Math.PI / 2, 0, 0]);
+    rightArm.add(weaponPivot);
+  } else if (brawlerId === 'leon') {
+    const hoodie = toonMat(0x2ecc71);
+    const darkGreen = toonMat(0x1e8449);
+    const skin = toonMat(0xc68642);
+    const shorts = toonMat(0x2980b9);
+    const yellow = toonMat(0xffdd00);
+    const red = toonMat(0xff4757);
+    const bladeMat = new THREE.MeshBasicMaterial({ color: 0x55efc4 });
+
+    leftLeg.position.set(-0.16, 0.4, 0);
+    rightLeg.position.set(0.16, 0.4, 0);
+    for (const leg of [leftLeg, rightLeg]) {
+      addMesh(leg, new THREE.CylinderGeometry(0.09, 0.085, 0.26, 10), shorts, [0, -0.1, 0]);
+      addMesh(leg, new THREE.BoxGeometry(0.18, 0.14, 0.24), skin, [0, -0.3, 0.03]);
+    }
+
+    // Green Chameleon Hoodie + red zipper tongue + dorsal spikes
+    addMesh(bodyGroup, new THREE.CylinderGeometry(0.32, 0.36, 0.56, 14), hoodie, [0, 0.68, 0]);
+    addMesh(bodyGroup, new THREE.BoxGeometry(0.07, 0.46, 0.08), darkGreen, [0, 0.68, 0.34]);
+    addMesh(bodyGroup, new THREE.SphereGeometry(0.08, 10, 8), red, [0, 0.88, 0.36], [0, 0, 0], [0.9, 1.4, 0.5]);
+
+    // Iconic Chameleon Hood covering upper face + big yellow hood eyes + red lollipop!
+    headGroup.position.set(0, 1.24, 0);
+    addMesh(headGroup, new THREE.SphereGeometry(0.35, 16, 14), skin, [0, -0.05, 0.04]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.43, 18, 14), hoodie, [0, 0.05, -0.02]);
+    // Big goofy yellow chameleon eyes on top of hood
+    addMesh(headGroup, new THREE.SphereGeometry(0.11, 12, 10), yellow, [-0.24, 0.28, 0.24]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.11, 12, 10), yellow, [0.24, 0.28, 0.24]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.05, 8, 8), darkMat, [-0.24, 0.28, 0.34]);
+    addMesh(headGroup, new THREE.SphereGeometry(0.05, 8, 8), darkMat, [0.24, 0.28, 0.34]);
+    // Lollipop stick sticking out!
+    addMesh(headGroup, new THREE.CylinderGeometry(0.02, 0.02, 0.24, 6), toonMat(0xffffff), [0.14, -0.14, 0.42], [Math.PI / 2, 0, -0.3]);
+
+    // Arms + Spinning Shuriken Blade!
+    leftArm.position.set(-0.4, 0.82, 0);
+    rightArm.position.set(0.4, 0.82, 0);
+    addMesh(leftArm, new THREE.CapsuleGeometry(0.1, 0.26, 6, 10), hoodie, [0, -0.14, 0.08], [-0.4, 0, 0.15]);
+    addMesh(rightArm, new THREE.CapsuleGeometry(0.1, 0.26, 6, 10), hoodie, [0, -0.14, 0.14], [-0.9, 0, -0.1]);
+    weaponPivot.position.set(0, -0.18, 0.32);
+    addMesh(weaponPivot, new THREE.OctahedronGeometry(0.16, 0), bladeMat, [0, 0, 0], [0, 0, 0], [1, 0.25, 1]);
+    rightArm.add(weaponPivot);
   } else {
     // SPIKE (Legendary Cactus!)
     const green = toonMat(0x2ecc71);
@@ -477,25 +640,21 @@ export function buildBrawlerModel(brawlerId) {
       addMesh(leg, new THREE.CylinderGeometry(0.11, 0.1, 0.26, 10), green, [0, -0.14, 0]);
     }
 
-    // Plump round green cactus torso + purple vest + brown shorts
     addMesh(bodyGroup, new THREE.SphereGeometry(0.42, 18, 16), green, [0, 0.72, 0], [0, 0, 0], [1, 1.05, 0.95]);
     addMesh(bodyGroup, new THREE.CylinderGeometry(0.4, 0.42, 0.34, 16), vest, [0, 0.72, -0.02]);
     addMesh(bodyGroup, new THREE.CylinderGeometry(0.38, 0.34, 0.2, 14), shorts, [0, 0.45, 0]);
 
-    // Round green cactus head + hollow eyes & smile + pink flower!
     headGroup.position.set(0, 1.24, 0);
     addMesh(headGroup, new THREE.SphereGeometry(0.4, 18, 16), green, [0, 0, 0]);
     addEyes(headGroup, 0.05, 0.36, 'hollow');
     addMesh(headGroup, new THREE.SphereGeometry(0.09, 10, 8), darkMat, [0, -0.14, 0.36], [0, 0, 0], [1.2, 0.9, 0.45]);
 
-    // Pink 5-petal cactus flower on top of head!
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
       addMesh(headGroup, new THREE.SphereGeometry(0.095, 10, 8), flowerPink, [Math.cos(a) * 0.12, 0.43, Math.sin(a) * 0.12], [0, 0, 0], [1, 0.55, 1]);
     }
     addMesh(headGroup, new THREE.SphereGeometry(0.075, 10, 8), flowerCenter, [0, 0.45, 0]);
 
-    // Thick cactus arms + Cactus Grenade
     leftArm.position.set(-0.46, 0.84, 0);
     rightArm.position.set(0.46, 0.84, 0);
     addMesh(leftArm, new THREE.CapsuleGeometry(0.12, 0.28, 6, 10), green, [0, -0.12, 0.08], [-0.45, 0, 0.3]);
@@ -505,11 +664,14 @@ export function buildBrawlerModel(brawlerId) {
     rightArm.add(weaponPivot);
   }
 
-  // Collect all unique materials for hit-flash support
+  // Collect all unique materials for hit-flash, poison tint, and stealth transparency
   const materials = [];
   root.traverse((obj) => {
     if (obj.isMesh && obj.material && obj.material.isMeshToonMaterial) {
-      materials.push({ mat: obj.material, origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0) });
+      materials.push({
+        mat: obj.material,
+        origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0),
+      });
     }
   });
 
@@ -527,9 +689,44 @@ export function buildBrawlerModel(brawlerId) {
 }
 
 /**
- * Animates walking, idle bounce, attack recoil, and hit-flash on a 3D brawler rig.
+ * Builds Nita's 3D summoned Bear companion ("Bruce").
  */
-export function animateBrawlerModel(rig, { time = 0, speedRatio = 0, hitFlash = false, isLobby = false } = {}) {
+export function buildBearModel(isAlly = true) {
+  const root = new THREE.Group();
+  const fur = toonMat(0x8b4513);
+  const snoutMat = toonMat(0xd29c64);
+  const scarf = toonMat(isAlly ? 0x2e86de : 0xee5253);
+  const dark = toonMat(0x111520);
+
+  // Chunky bear body
+  addMesh(root, new THREE.SphereGeometry(0.54, 16, 14), fur, [0, 0.68, 0], [0, 0, 0], [1.05, 1.05, 0.95]);
+  // Team bandana scarf
+  addMesh(root, new THREE.TorusGeometry(0.42, 0.09, 8, 16), scarf, [0, 1.05, 0.04], [Math.PI / 2, 0, 0]);
+  // Bear head + ears + snout
+  addMesh(root, new THREE.SphereGeometry(0.4, 16, 14), fur, [0, 1.32, 0.08]);
+  addMesh(root, new THREE.SphereGeometry(0.13, 10, 8), fur, [-0.3, 1.62, 0.05]);
+  addMesh(root, new THREE.SphereGeometry(0.13, 10, 8), fur, [0.3, 1.62, 0.05]);
+  addMesh(root, new THREE.SphereGeometry(0.19, 12, 10), snoutMat, [0, 1.24, 0.42]);
+  addMesh(root, new THREE.SphereGeometry(0.06, 8, 8), dark, [0, 1.3, 0.58]);
+  addMesh(root, new THREE.SphereGeometry(0.05, 8, 8), dark, [-0.14, 1.4, 0.42]);
+  addMesh(root, new THREE.SphereGeometry(0.05, 8, 8), dark, [0.14, 1.4, 0.42]);
+  // Big paws & legs
+  addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [-0.54, 0.78, 0.14], [-0.7, 0, 0.2]);
+  addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [0.54, 0.78, 0.14], [-0.7, 0, -0.2]);
+  addMesh(root, new THREE.CylinderGeometry(0.16, 0.15, 0.32, 10), fur, [-0.24, 0.18, 0]);
+  addMesh(root, new THREE.CylinderGeometry(0.16, 0.15, 0.32, 10), fur, [0.24, 0.18, 0]);
+
+  root.scale.setScalar(0.75);
+  return root;
+}
+
+/**
+ * Animates walking, idle bounce, attack recoil, hit-flash, poison tint, and invisibility fade.
+ */
+export function animateBrawlerModel(
+  rig,
+  { time = 0, speedRatio = 0, hitFlash = false, poisoned = false, invisible = false, attackRecoil = 0, isLobby = false } = {}
+) {
   const walkCycle = time * 12;
   const swing = Math.min(1, speedRatio) * 0.65;
 
@@ -544,15 +741,21 @@ export function animateBrawlerModel(rig, { time = 0, speedRatio = 0, hitFlash = 
     rig.leftLeg.rotation.x = Math.sin(walkCycle) * swing;
     rig.rightLeg.rotation.x = -Math.sin(walkCycle) * swing;
     rig.leftArm.rotation.x = -Math.sin(walkCycle) * swing * 0.5;
+    rig.rightArm.rotation.x = attackRecoil > 0 ? -0.55 * (attackRecoil / 0.16) : Math.sin(walkCycle) * swing * 0.25;
     rig.bodyGroup.position.y = Math.abs(Math.sin(walkCycle)) * swing * 0.14;
   }
 
-  // White flash on damage
   for (const entry of rig.materials) {
+    entry.mat.transparent = invisible;
+    entry.mat.opacity = invisible ? 0.36 : 1.0;
+
     if (entry.mat.emissive) {
       if (hitFlash) {
         entry.mat.emissive.setHex(0xffffff);
-        entry.mat.emissiveIntensity = 0.8;
+        entry.mat.emissiveIntensity = 0.85;
+      } else if (poisoned) {
+        entry.mat.emissive.setHex(0x2ecc71);
+        entry.mat.emissiveIntensity = 0.45;
       } else {
         entry.mat.emissive.copy(entry.origEmissive);
         entry.mat.emissiveIntensity = 0;
@@ -560,3 +763,4 @@ export function animateBrawlerModel(rig, { time = 0, speedRatio = 0, hitFlash = 
     }
   }
 }
+

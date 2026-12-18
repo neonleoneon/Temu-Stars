@@ -64,6 +64,38 @@ class SoundManager {
     setTimeout(() => this._tone(1046, 1046, 0.2, 'triangle', 0.16), 140);
   }
 
+  playGadget() {
+    this._tone(580, 1120, 0.12, 'sine', 0.14);
+  }
+
+  playHypercharge() {
+    this._tone(220, 880, 0.3, 'sawtooth', 0.18);
+    setTimeout(() => this._tone(660, 1320, 0.26, 'triangle', 0.16), 120);
+  }
+
+  playPin() {
+    this._tone(680, 960, 0.08, 'sine', 0.11);
+  }
+
+  playStarrTap(tierIndex = 0) {
+    const base = 360 + tierIndex * 90;
+    this._tone(base, base * 1.18, 0.1, 'triangle', 0.14);
+  }
+
+  playStarrUpgrade(tierIndex = 1) {
+    const freqs = [440, 554, 659, 880, 1175];
+    const f = freqs[Math.min(freqs.length - 1, tierIndex)];
+    this._tone(f * 0.85, f, 0.14, 'triangle', 0.16);
+    setTimeout(() => this._tone(f, f * 1.5, 0.22, 'sine', 0.16), 90);
+  }
+
+  playStarrOpen(tierIndex = 0) {
+    const notes = tierIndex >= 3 ? [523, 659, 784, 1046, 1318] : [440, 554, 659, 880];
+    notes.forEach((n, idx) => {
+      setTimeout(() => this._tone(n, n * 1.03, 0.2, 'triangle', 0.16), idx * 80);
+    });
+  }
+
   playGemPickup() {
     this._tone(660, 1180, 0.12, 'sine', 0.14);
   }
@@ -101,6 +133,10 @@ class SoundManager {
       else if (ev.type === 'super' && ev.isPlayer) this.playShoot(true);
       else if (ev.type === 'hit') this.playHit();
       else if (ev.type === 'super_ready') this.playSuperReady();
+      else if (ev.type === 'hyper_ready') this.playHypercharge();
+      else if (ev.type === 'hypercharge' && ev.isPlayer) this.playHypercharge();
+      else if (ev.type === 'gadget' && ev.isPlayer) this.playGadget();
+      else if (ev.type === 'pin') this.playPin();
       else if (ev.type === 'gem_pickup' && ev.isPlayer) this.playGemPickup();
       else if (ev.type === 'cube_pickup' && ev.isPlayer) this.playCubePickup();
       else if (ev.type === 'kill' && (ev.isPlayerKiller || ev.isPlayerVictim)) this.playKill();

@@ -748,67 +748,160 @@ kbd {
   margin-top: 4px;
 }
 
-/* Bottom HUD Action Buttons & Touch Joystick */
-.hud-bottom-controls {
+/* Opening "BRAWL!" Intro Overlay */
+.brawl-intro-overlay {
   position: absolute;
-  bottom: 18px;
-  left: 18px;
-  right: 18px;
+  inset: 0;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  pointer-events: none;
-  z-index: 5;
-}
-
-.touch-joystick-zone {
-  width: 120px;
-  height: 120px;
-  pointer-events: auto;
-  display: none;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  background: radial-gradient(circle, rgba(13, 71, 161, 0.45), rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+  z-index: 9;
+}
+
+.brawl-intro-mode {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3vw, 30px);
+  color: #70a1ff;
+  letter-spacing: 3px;
+  text-shadow: 0 3px 0 #111;
+}
+
+.brawl-intro-word {
+  font-family: var(--font-display);
+  font-size: clamp(54px, 11vw, 108px);
+  color: #ffe135;
+  letter-spacing: 4px;
+  text-shadow:
+    -4px -4px 0 #111,
+    4px -4px 0 #111,
+    -4px 4px 0 #111,
+    4px 4px 0 #111,
+    0 9px 0 #b35900;
+  animation: introPop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes introPop {
+  from {
+    transform: scale(0.35) rotate(-8deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+/* Full Left-Half Multi-Touch Walk Area (touch anywhere on left to walk while shooting!) */
+.touch-move-area {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 44%;
+  height: 62%;
+  z-index: 4;
+  display: none;
+  touch-action: none;
 }
 
 @media (pointer: coarse) {
-  .touch-joystick-zone {
-    display: flex;
+  .touch-move-area {
+    display: block;
   }
 }
 
 .joystick-base {
-  width: 108px;
-  height: 108px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-  border: 3px solid rgba(255, 255, 255, 0.45);
-  position: relative;
+  background: rgba(69, 170, 242, 0.22);
+  border: 3.5px solid rgba(112, 161, 255, 0.7);
+  position: absolute;
+  left: calc(28px + env(safe-area-inset-left));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  pointer-events: none;
 }
 
 .joystick-knob {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: #45aaf2;
+  background: radial-gradient(circle at 35% 35%, #70c1ff, #2e86de);
   border: 3px solid #111;
+  box-shadow: 0 3px 0 #111;
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
 
-.hud-action-buttons {
+/* Right-Side Brawl Stars Action Cluster (Red Aim Stick + Yellow Super + Green Gadget + Purple Hyper + Pins) */
+.hud-right-controls {
+  position: absolute;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.pin-dock {
+  display: flex;
   align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.pin-tray {
+  display: flex;
+  gap: 5px;
+  background: rgba(17, 22, 34, 0.9);
+  border: 3px solid #111;
+  border-radius: 24px;
+  padding: 4px 8px;
+}
+
+.pin-choice {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #111;
+  background: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.pin-toggle-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #111;
+  box-shadow: 0 3px 0 #111;
+  background: #2f3640;
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.hud-action-cluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
   pointer-events: auto;
 }
 
 .action-circle-btn {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  border: 4px solid #111;
+  border: 3.5px solid #111;
   box-shadow: 0 5px 0 #111;
   color: #fff;
   font-family: var(--font-display);
@@ -819,24 +912,95 @@ kbd {
   cursor: pointer;
   position: relative;
   overflow: hidden;
+  touch-action: none;
 }
 
-.autoaim-btn {
-  background: linear-gradient(180deg, #ff5e57, #d63031);
-  width: 64px;
-  height: 64px;
+.btn-emoji {
+  font-size: 22px;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ring-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 0%;
+  pointer-events: none;
+  transition: height 0.12s linear;
+}
+
+.stick-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.45;
+  pointer-events: none;
+  border: 2px solid #111;
+}
+
+.attack-stick-btn {
+  width: 84px;
+  height: 84px;
+  background: radial-gradient(circle at 35% 30%, #ff6b6b, #c0392b);
+  border-width: 4px;
+}
+
+.attack-thumb {
+  background: #ff9f9f;
 }
 
 .super-btn {
+  width: 76px;
+  height: 76px;
   background: #2f3640;
-  width: 82px;
-  height: 82px;
+}
+
+.super-thumb {
+  background: #ffe135;
+}
+
+.super-ring-fill {
+  background: rgba(255, 221, 0, 0.48);
 }
 
 .super-btn.ready {
   background: linear-gradient(180deg, #ffea00, #ff9900);
-  box-shadow: 0 0 20px #ffe135, 0 5px 0 #111;
+  box-shadow: 0 0 18px #ffe135, 0 5px 0 #111;
   animation: superPulse 0.65s ease-in-out infinite alternate;
+}
+
+.gadget-btn {
+  width: 58px;
+  height: 58px;
+  background: linear-gradient(180deg, #2ecc71, #1e8449);
+}
+
+.gadget-btn.disabled {
+  background: #3d4854;
+  opacity: 0.6;
+}
+
+.hyper-btn {
+  width: 58px;
+  height: 58px;
+  background: #2f2640;
+}
+
+.hyper-fill {
+  background: rgba(190, 46, 221, 0.58);
+}
+
+.hyper-btn.ready {
+  background: linear-gradient(180deg, #e056fd, #8e44ad);
+  box-shadow: 0 0 18px #e056fd, 0 5px 0 #111;
+  animation: superPulse 0.6s ease-in-out infinite alternate;
 }
 
 @keyframes superPulse {
@@ -846,17 +1010,6 @@ kbd {
   to {
     transform: scale(1.08);
   }
-}
-
-.super-ring-fill {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 0%;
-  background: rgba(255, 221, 0, 0.45);
-  pointer-events: none;
-  transition: height 0.12s linear;
 }
 
 .super-icon {
@@ -1410,5 +1563,410 @@ kbd {
   .play-btn {
     padding: 10px 22px;
     font-size: 22px;
+  }
+}
+
+/* ===== TROPHY ROAD, POWER POINTS, DAILY WINS, STARR DROP STAGE ===== */
+.road-pill {
+  position: relative;
+  background: linear-gradient(180deg, #ffdd33, #f39c12);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  border-radius: 10px;
+  padding: 5px 10px;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 13px;
+  text-shadow: 0 1.5px 0 #111;
+  cursor: pointer;
+}
+
+.notif-dot {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: #ff3f34;
+  border: 2px solid #111;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  animation: superPulse 0.7s ease-in-out infinite alternate;
+}
+
+.pp-chip {
+  color: #e056fd;
+}
+
+.rank-pill {
+  background: linear-gradient(180deg, #e67e22, #b35900);
+  color: #fff;
+}
+
+.gadget-chip .ability-tag {
+  color: #68ff4d;
+}
+
+.modal-resources {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.modal-pp {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: #e056fd;
+}
+
+.brawler-kit-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+.kit-pill {
+  background: rgba(0, 0, 0, 0.32);
+  border-radius: 6px;
+  padding: 2px 6px;
+  color: #cde3ff;
+}
+
+.daily-track {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.daily-step {
+  flex: 1;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid #111;
+  border-radius: 7px;
+  padding: 4px 2px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  color: #b8c9e8;
+}
+
+.daily-step.done {
+  background: linear-gradient(180deg, #ffdd33, #f39c12);
+  color: #fff;
+  text-shadow: 0 1px 0 #111;
+}
+
+.daily-wins-label {
+  font-size: 12px;
+  color: #ffe135;
+  font-weight: 700;
+}
+
+.lobby-right-panel {
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Trophy Road List */
+.road-list {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.road-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #1a2d54;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.road-item.claimable {
+  border-color: #ffe135;
+  background: #233f75;
+}
+
+.road-item.claimed {
+  opacity: 0.65;
+}
+
+.road-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.road-trophy-req {
+  background: #101d3b;
+  border: 2.5px solid #111;
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-family: var(--font-display);
+  color: #ffe135;
+  min-width: 78px;
+  text-align: center;
+}
+
+.road-reward-label {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+/* ===== AUTHENTIC 4-TAP STARR DROP SCREEN ===== */
+.starr-drop-stage {
+  position: relative;
+  width: min(520px, 95vw);
+  min-height: min(460px, 88dvh);
+  background: radial-gradient(circle at 50% 45%, #27ae60 0%, #0f4225 75%, #071e12 100%);
+  border: 5px solid #111;
+  box-shadow: 0 12px 0 #111;
+  border-radius: 24px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  gap: 10px;
+  text-align: center;
+  transition: background 0.3s ease;
+}
+
+.starr-sunburst {
+  position: absolute;
+  width: 700px;
+  height: 700px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.14) 0deg 14deg,
+    transparent 14deg 28deg
+  );
+  animation: spinSunburst 16s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes spinSunburst {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.starr-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+}
+
+.starr-header {
+  position: relative;
+  z-index: 2;
+}
+
+.starr-upgrade-callout {
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: #fff200;
+  text-shadow: 0 3px 0 #111;
+  animation: introPop 0.35s ease;
+}
+
+.starr-rarity-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 6vw, 48px);
+  letter-spacing: 2px;
+  color: #fff;
+  text-shadow:
+    -3px -3px 0 #111,
+    3px -3px 0 #111,
+    -3px 3px 0 #111,
+    3px 3px 0 #111,
+    0 6px 0 #111;
+}
+
+.starr-subtitle {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 2px;
+  opacity: 0.9;
+}
+
+.starr-star-btn {
+  position: relative;
+  z-index: 2;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  width: clamp(145px, 28dvh, 210px);
+  height: clamp(145px, 28dvh, 210px);
+  transition: transform 0.12s ease;
+}
+
+.starr-star-btn:hover {
+  transform: scale(1.05);
+}
+
+.starr-star-btn:active {
+  transform: scale(0.92);
+}
+
+.starr-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 0 rgba(0, 0, 0, 0.45));
+}
+
+.starr-star-btn.shake {
+  animation: starrShake 0.32s ease;
+}
+
+.starr-star-btn.upgrade-burst {
+  animation: starrUpgradePop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes starrShake {
+  0% { transform: scale(1) rotate(0); }
+  25% { transform: scale(1.14) rotate(-10deg); }
+  55% { transform: scale(0.95) rotate(9deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes starrUpgradePop {
+  0% { transform: scale(0.7) rotate(-18deg); filter: brightness(2.2); }
+  60% { transform: scale(1.26) rotate(8deg); filter: brightness(1.4); }
+  100% { transform: scale(1) rotate(0); filter: brightness(1); }
+}
+
+.starr-pips {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+}
+
+.starr-pip {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid #111;
+  background: rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.starr-pip.active {
+  background: #ffe135;
+  box-shadow: 0 0 8px #ffe135;
+}
+
+.starr-prompt {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 0 2.5px 0 #111;
+}
+
+.starr-reward-box {
+  position: relative;
+  z-index: 3;
+  background: rgba(16, 29, 59, 0.92);
+  border: 4px solid #111;
+  border-radius: 18px;
+  padding: 16px 20px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: introPop 0.35s ease;
+}
+
+.starr-reward-icon {
+  font-size: 46px;
+}
+
+.starr-reward-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: #ffe135;
+  text-shadow: 0 2px 0 #111;
+}
+
+.starr-reward-detail {
+  font-size: 14px;
+  color: #dbeafe;
+}
+
+.starr-reward-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.pp-reward {
+  color: #e056fd;
+}
+
+.result-starr-earned {
+  background: linear-gradient(180deg, #ffdd33, #f39c12);
+  border: 3px solid #111;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: #fff;
+  text-shadow: 0 1.5px 0 #111;
+}
+
+@media (max-height: 540px) {
+  .road-pill {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .attack-stick-btn {
+    width: 72px;
+    height: 72px;
+  }
+  .super-btn {
+    width: 64px;
+    height: 64px;
+  }
+  .gadget-btn,
+  .hyper-btn {
+    width: 48px;
+    height: 48px;
+  }
+  .btn-emoji {
+    font-size: 18px;
+  }
+  .joystick-base {
+    width: 96px;
+    height: 96px;
+  }
+  .joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+  .starr-drop-stage {
+    min-height: 92dvh;
+    padding: 12px;
+    gap: 6px;
   }
 }
