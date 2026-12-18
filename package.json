@@ -1,6 +1,6 @@
 {
   "name": "temu-stars",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "Temu Stars — Web-based Brawl Stars arcade brawler",
   "type": "module",
   "scripts": {
@@ -13,5 +13,8 @@
   "devDependencies": {
     "vite": "^6.0.0",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

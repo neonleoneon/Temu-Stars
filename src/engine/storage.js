@@ -2,6 +2,17 @@ import { BRAWLERS } from '../data/brawlers.js';
 
 const STORAGE_KEY = 'temu_stars_profile_v1';
 
+const LEGACY_ID_MAP = {
+  shella: 'shelly',
+  bolto: 'colt',
+  el_temo: 'el_primo',
+  lobbo: 'barley',
+  strumo: 'poco',
+  bully: 'bull',
+  snipa: 'piper',
+  cacto: 'spike',
+};
+
 export function createDefaultProfile() {
   const brawlers = {};
   for (const b of BRAWLERS) {
@@ -12,13 +23,13 @@ export function createDefaultProfile() {
     };
   }
   return {
-    playerName: 'TEMU PRO',
+    playerName: 'BRAWLER',
     trophies: 0,
     coins: 250,
     gems: 30,
     wins: 0,
     matchesPlayed: 0,
-    selectedBrawlerId: 'shella',
+    selectedBrawlerId: 'shelly',
     selectedModeId: 'gem_grab',
     soundEnabled: true,
     brawlers,
@@ -32,12 +43,19 @@ export function loadProfile(storage = typeof localStorage !== 'undefined' ? loca
     const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    const migratedSelected = LEGACY_ID_MAP[parsed.selectedBrawlerId] || parsed.selectedBrawlerId || 'shelly';
     const merged = {
       ...fallback,
       ...parsed,
+      selectedBrawlerId: BRAWLERS.some((b) => b.id === migratedSelected) ? migratedSelected : 'shelly',
       brawlers: { ...fallback.brawlers },
     };
     if (parsed.brawlers && typeof parsed.brawlers === 'object') {
+      for (const [oldId, newId] of Object.entries(LEGACY_ID_MAP)) {
+        if (parsed.brawlers[oldId] && !parsed.brawlers[newId]) {
+          parsed.brawlers[newId] = parsed.brawlers[oldId];
+        }
+      }
       for (const b of BRAWLERS) {
         if (parsed.brawlers[b.id]) {
           merged.brawlers[b.id] = {

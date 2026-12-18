@@ -30,7 +30,7 @@ function uid() {
 }
 
 export class GameEngine {
-  constructor({ modeId = 'gem_grab', playerBrawlerId = 'shella', playerPowerLevel = 1, playerName = 'TEMU PRO', rng = Math.random } = {}) {
+  constructor({ modeId = 'gem_grab', playerBrawlerId = 'shelly', playerPowerLevel = 1, playerName = 'BRAWLER', rng = Math.random } = {}) {
     this.rng = rng;
     this.mode = getModeById(modeId);
     this.map = parseMap(this.mode);

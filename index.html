@@ -76,14 +76,14 @@
           <div class="lobby-stage">
             <div class="brawler-header-badge">
               <span class="rarity-tag" id="selected-rarity">STARTING BRAWLER</span>
-              <h2 id="selected-brawler-name">SHELLA</h2>
+              <h2 id="selected-brawler-name">SHELLY</h2>
               <div class="brawler-mini-stats">
                 <span class="stat-pill power-pill" id="selected-power">⚡ POWER 1</span>
                 <span class="stat-pill trophy-pill" id="selected-brawler-trophies">🏆 0</span>
               </div>
             </div>
 
-            <canvas id="lobby-showcase-canvas" width="320" height="270"></canvas>
+            <canvas id="lobby-showcase-canvas" width="320" height="270" title="Drag to spin 3D Brawler"></canvas>
 
             <div class="brawler-ability-strip">
               <div class="ability-chip">
@@ -114,7 +114,7 @@
         <!-- Bottom Action Bar -->
         <footer class="lobby-footer">
           <div class="footer-left">
-            <span class="footer-version-text" id="footer-version-text">Temu Stars v1.0.0</span>
+            <span class="footer-version-text" id="footer-version-text">Temu Stars v2.0.0</span>
           </div>
 
           <div class="footer-actions">
@@ -135,6 +135,7 @@
       <!-- GAME SCREEN -->
       <section id="game-screen" class="screen">
         <canvas id="game-canvas"></canvas>
+        <canvas id="hud-overlay-canvas"></canvas>
 
         <!-- In-Match HUD -->
         <div class="match-hud">

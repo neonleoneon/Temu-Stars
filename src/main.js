@@ -12,6 +12,8 @@ import {
   upgradeBrawler,
 } from './engine/storage.js';
 import { drawLobbyShowcase, GameRenderer } from './render/renderer.js';
+import { LobbyShowcase3D } from './render/lobbyShowcase3d.js';
+import { GameRenderer3D } from './render/renderer3d.js';
 import { sound } from './audio/sound.js';
 import { DISPLAY_VERSION } from './version.js';
 
@@ -46,7 +48,9 @@ const el = (id) => document.getElementById(id);
 const lobbyScreen = el('lobby-screen');
 const gameScreen = el('game-screen');
 const gameCanvas = el('game-canvas');
+const hudOverlayCanvas = el('hud-overlay-canvas');
 const lobbyShowcaseCanvas = el('lobby-showcase-canvas');
+const lobbyShowcase3D = new LobbyShowcase3D(lobbyShowcaseCanvas);
 
 // Inject visible version everywhere
 function renderVersionBadges() {
@@ -219,6 +223,9 @@ function closeModal(id) {
 // ===== MATCH LIFECYCLE =====
 function startMatch() {
   sound.playClick();
+  if (renderer && typeof renderer.dispose === 'function') {
+    renderer.dispose();
+  }
   const bState = profile.brawlers[profile.selectedBrawlerId];
   engine = new GameEngine({
     modeId: profile.selectedModeId,
@@ -226,7 +233,11 @@ function startMatch() {
     playerPowerLevel: bState ? bState.powerLevel : 1,
     playerName: profile.playerName,
   });
-  renderer = new GameRenderer(gameCanvas);
+  try {
+    renderer = new GameRenderer3D(gameCanvas, hudOverlayCanvas);
+  } catch {
+    renderer = new GameRenderer(gameCanvas);
+  }
   matchEndedHandled = false;
 
   lobbyScreen.classList.remove('active');
@@ -246,6 +257,10 @@ function startMatch() {
 
 function exitToLobby() {
   sound.playClick();
+  if (renderer && typeof renderer.dispose === 'function') {
+    renderer.dispose();
+  }
+  renderer = null;
   engine = null;
   gameScreen.classList.remove('active');
   lobbyScreen.classList.add('active');
@@ -371,9 +386,19 @@ function loop(timestamp) {
       moveY = touchMove.dy;
     }
 
-    const rect = gameCanvas.getBoundingClientRect();
-    const worldMouseX = mouse.screenX - rect.left + renderer.camX;
-    const worldMouseY = mouse.screenY - rect.top + renderer.camY;
+    let worldMouseX = engine.player.x;
+    let worldMouseY = engine.player.y;
+    if (typeof renderer.screenToWorld === 'function') {
+      const hit = renderer.screenToWorld(mouse.screenX, mouse.screenY);
+      if (hit) {
+        worldMouseX = hit.x;
+        worldMouseY = hit.y;
+      }
+    } else {
+      const rect = gameCanvas.getBoundingClientRect();
+      worldMouseX = mouse.screenX - rect.left + renderer.camX;
+      worldMouseY = mouse.screenY - rect.top + renderer.camY;
+    }
     const aimAngle = Math.atan2(worldMouseY - engine.player.y, worldMouseX - engine.player.x);
     const aimDist = Math.hypot(worldMouseX - engine.player.x, worldMouseY - engine.player.y);
 
@@ -421,7 +446,11 @@ function loop(timestamp) {
   } else {
     lobbyAnimTime += dt;
     const selected = getBrawlerById(profile.selectedBrawlerId);
-    drawLobbyShowcase(lobbyShowcaseCanvas, selected, lobbyAnimTime);
+    if (lobbyShowcase3D.available) {
+      lobbyShowcase3D.render(selected.id, lobbyAnimTime);
+    } else {
+      drawLobbyShowcase(lobbyShowcaseCanvas, selected, lobbyAnimTime);
+    }
   }
 
   animFrameId = requestAnimationFrame(loop);

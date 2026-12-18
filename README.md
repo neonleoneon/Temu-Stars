@@ -10,9 +10,9 @@ Web-based Brawl Stars arcade arena built with HTML5 Canvas, Vite, and Vitest —
   - ☠️ **Solo Showdown (10 Players)** — Smash Power Cube crates, dodge the closing poison cloud, be the last brawler standing.
   - ⚽ **Brawl Ball (3v3)** — Grab the ball and score 2 goals; use your Super for a wall-breaking power kick!
   - ⭐ **Bounty (3v3)** — Eliminate enemies to stack Bounty Stars and outscore the enemy team.
-- **8 Unique Brawlers**: Shella, Bolto, El Temo, Lobbo, Strumo, Bully, Snipa, and Cacto — each with unique primary attacks, Supers, and Power Levels (1–11).
-- **Authentic Mechanics**: 3-bar ammo reload, 3s out-of-combat auto-heal, Super charge ring, bush stealth, destructible walls, knockback, aiming reticles, smart AI bots, Temu Drops, and Trophy progression.
-- **Visible Version Number**: Synced automatically from `package.json` (`v1.0.0`) and displayed in both the Lobby and Match HUD.
+- **8 Iconic 3D Brawlers**: **Shelly**, **Colt**, **El Primo**, **Barley**, **Poco**, **Bull**, **Piper**, and **Spike** — custom-crafted toon-shaded 3D Three.js models with articulated limbs, signature 3D weapons, 360° interactive Lobby podium, unique attacks & Supers, and Power Levels (1–11).
+- **Full 3D WebGL Arena**: Tilted 3/4 Brawl Stars perspective camera, 3D destructible walls/crates, swaying 3D bushes with stealth transparency, 3D gems/power cubes/soccer ball, raycast mouse aiming, and crisp 2D HP & 3-bar Ammo HUD overlay.
+- **Visible Version Number**: Synced automatically from `package.json` (`v2.0.0`) and displayed in both the Lobby and Match HUD.
 
 ## Controls
 - **Move**: `W A S D` or Arrow Keys (or virtual touch joystick on mobile)
