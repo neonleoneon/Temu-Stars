@@ -32,20 +32,42 @@ describe('GameEngine full Brawl Stars mechanics', () => {
     expect(engine.projectiles.length).toBe(5);
   });
 
-  it('activates Gadgets, Hypercharge, and Emote Pins while moving', () => {
+  it('activates Gadgets, Hypercharge, Super, and Emote Pins while moving', () => {
     const engine = new GameEngine({ modeId: 'gem_grab', playerBrawlerId: 'colt', rng: seededRng(11) });
     const p = engine.player;
+    const startX = p.x;
     p.ammo = 0.5;
+    p.superCharge = 1.0;
     p.hypercharge = 1.0;
 
     engine.triggerPin(p, '😄');
     expect(p.activePin.emoji).toBe('😄');
 
-    engine.update(1 / 60, { moveX: 1, moveY: 0, gadget: true, hypercharge: true });
-    // Colt's Speedloader gadget reloads +2 ammo and Hypercharge activates for 5s
+    engine.update(1 / 60, {
+      moveX: 1,
+      moveY: 0,
+      aimAngle: Math.PI / 2,
+      aimDist: 220,
+      hasAim: true,
+      gadget: true,
+      hypercharge: true,
+      superAttack: true,
+    });
+
+    // Player kept walking right while Gadget, Hypercharge, and Super all fired on the same tick
+    expect(p.x).toBeGreaterThan(startX);
     expect(p.ammo).toBeGreaterThanOrEqual(2.5);
     expect(p.gadgetCharges).toBe(2);
     expect(p.hyperchargeTimer).toBeGreaterThan(4.5);
+    expect(p.superCharge).toBe(0);
+
+    // Continue walking while Colt's Bullet Storm Super burst fires its projectiles
+    const midX = p.x;
+    for (let i = 0; i < 4; i++) {
+      engine.update(1 / 60, { moveX: 1, moveY: 0 });
+    }
+    expect(p.x).toBeGreaterThan(midX);
+    expect(engine.projectiles.length).toBeGreaterThan(0);
   });
 
   it('summons Nita Bear Bruce, applies Crow Poison DoT, and turns Leon invisible', () => {

@@ -3,6 +3,13 @@ import { BRAWLERS, getBrawlerById, getBrawlerRank, getScaledStats, RARITIES } fr
 import { BRAWLER_SKINS, getSkinsForBrawler } from './data/skins.js';
 import { GAME_MODES, getModeById } from './data/maps.js';
 import { GameEngine } from './engine/gameEngine.js';
+import {
+  AIM_STICK_DEADZONE,
+  AIM_STICK_MAX_RADIUS,
+  computeAimStick,
+  lerpAngle,
+  MOVE_STICK_MAX_RADIUS,
+} from './engine/aimControl.js';
 import { createStarrDropSession, STARR_DROP_RARITIES, tapStarrDrop } from './engine/starrDrops.js';
 import {
   activateBrawlPassPremium,
@@ -61,8 +68,30 @@ let pendingHyper = false;
 let pendingManualShot = null;
 
 const touchMove = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0 };
-const touchAttack = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
-const touchSuper = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
+const touchAttack = {
+  active: false,
+  id: null,
+  originX: 0,
+  originY: 0,
+  activeAim: false,
+  magnitude: 0,
+  angle: 0,
+  smoothAngle: 0,
+  hasSmooth: false,
+  maxPull: 0,
+};
+const touchSuper = {
+  active: false,
+  id: null,
+  originX: 0,
+  originY: 0,
+  activeAim: false,
+  magnitude: 0,
+  angle: 0,
+  smoothAngle: 0,
+  hasSmooth: false,
+  maxPull: 0,
+};
 
 // ===== DOM HELPERS =====
 const el = (id) => document.getElementById(id);
@@ -1000,16 +1029,24 @@ function loop(timestamp) {
     let reticleActive = false;
     let reticleIsSuper = false;
 
-    if (touchSuper.active && touchSuper.maxPull > 12) {
-      aimAngle = Math.atan2(touchSuper.dy, touchSuper.dx);
+    if (touchSuper.active && touchSuper.activeAim) {
+      touchSuper.smoothAngle = touchSuper.hasSmooth
+        ? lerpAngle(touchSuper.smoothAngle, touchSuper.angle, 0.28)
+        : touchSuper.angle;
+      touchSuper.hasSmooth = true;
+      aimAngle = touchSuper.smoothAngle;
       const maxRange = engine.player.def.superAbility.range || 360;
-      aimDist = Math.min(1, Math.hypot(touchSuper.dx, touchSuper.dy)) * maxRange;
+      aimDist = Math.max(48, touchSuper.magnitude * maxRange);
       reticleActive = true;
       reticleIsSuper = true;
-    } else if (touchAttack.active && touchAttack.maxPull > 12) {
-      aimAngle = Math.atan2(touchAttack.dy, touchAttack.dx);
+    } else if (touchAttack.active && touchAttack.activeAim) {
+      touchAttack.smoothAngle = touchAttack.hasSmooth
+        ? lerpAngle(touchAttack.smoothAngle, touchAttack.angle, 0.28)
+        : touchAttack.angle;
+      touchAttack.hasSmooth = true;
+      aimAngle = touchAttack.smoothAngle;
       const maxRange = engine.player.def.attack.range || 320;
-      aimDist = Math.min(1, Math.hypot(touchAttack.dx, touchAttack.dy)) * maxRange;
+      aimDist = Math.max(48, touchAttack.magnitude * maxRange);
       reticleActive = true;
       reticleIsSuper = false;
     } else if (mouse.moved) {
@@ -1307,49 +1344,77 @@ window.addEventListener('mouseup', (e) => {
 
 gameCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-el('hud-gadget-btn').addEventListener('click', () => {
+// Helper so Gadget, Hypercharge, & Pins fire INSTANTLY on touchstart even while walking with the left thumb!
+function bindMultiTouchTap(element, handler) {
+  let lastTouchTime = 0;
+  element.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      lastTouchTime = Date.now();
+      handler();
+    },
+    { passive: false }
+  );
+  element.addEventListener('click', (e) => {
+    if (Date.now() - lastTouchTime < 450) return;
+    e.stopPropagation();
+    handler();
+  });
+}
+
+bindMultiTouchTap(el('hud-gadget-btn'), () => {
   pendingGadget = true;
 });
-el('hud-hyper-btn').addEventListener('click', () => {
+bindMultiTouchTap(el('hud-hyper-btn'), () => {
   pendingHyper = true;
 });
-el('hud-pin-btn').addEventListener('click', () => {
+bindMultiTouchTap(el('hud-pin-btn'), () => {
   el('pin-tray').classList.toggle('hidden');
 });
 document.querySelectorAll('.pin-choice').forEach((btn) => {
-  btn.addEventListener('click', () => {
+  bindMultiTouchTap(btn, () => {
     if (engine) engine.triggerPin(engine.player, btn.dataset.pin);
     el('pin-tray').classList.add('hidden');
   });
 });
 
-// ===== MULTI-TOUCH TWIN-STICK CONTROLS =====
+// ===== MULTI-TOUCH TWIN-STICK CONTROLS (WALK + SHOOT/SUPER/GADGET/HYPER SIMULTANEOUSLY!) =====
 const moveZone = el('touch-move-zone');
 const moveBase = el('move-joy-base');
 const moveKnob = el('move-joy-knob');
 
-moveZone.addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  if (touchMove.active) return;
-  const t = e.changedTouches[0];
-  touchMove.active = true;
-  touchMove.id = t.identifier;
-  touchMove.originX = t.clientX;
-  touchMove.originY = t.clientY;
+moveZone.addEventListener(
+  'touchstart',
+  (e) => {
+    e.preventDefault();
+    if (touchMove.active) return;
+    const t = e.changedTouches[0];
+    touchMove.active = true;
+    touchMove.id = t.identifier;
+    touchMove.originX = t.clientX;
+    touchMove.originY = t.clientY;
 
-  const zoneRect = moveZone.getBoundingClientRect();
-  moveBase.style.left = `${t.clientX - zoneRect.left - 56}px`;
-  moveBase.style.top = `${t.clientY - zoneRect.top - 56}px`;
-  moveBase.style.bottom = 'auto';
-  updateMoveStick(t);
-});
+    const zoneRect = moveZone.getBoundingClientRect();
+    moveBase.style.left = `${t.clientX - zoneRect.left - 56}px`;
+    moveBase.style.top = `${t.clientY - zoneRect.top - 56}px`;
+    moveBase.style.bottom = 'auto';
+    updateMoveStick(t);
+  },
+  { passive: false }
+);
 
-moveZone.addEventListener('touchmove', (e) => {
-  e.preventDefault();
-  for (const t of e.changedTouches) {
-    if (t.identifier === touchMove.id) updateMoveStick(t);
-  }
-});
+moveZone.addEventListener(
+  'touchmove',
+  (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === touchMove.id) updateMoveStick(t);
+    }
+  },
+  { passive: false }
+);
 
 const endMoveTouch = (e) => {
   for (const t of e.changedTouches) {
@@ -1366,7 +1431,7 @@ moveZone.addEventListener('touchend', endMoveTouch);
 moveZone.addEventListener('touchcancel', endMoveTouch);
 
 function updateMoveStick(touch) {
-  const maxR = 44;
+  const maxR = MOVE_STICK_MAX_RADIUS;
   let dx = touch.clientX - touchMove.originX;
   let dy = touch.clientY - touchMove.originY;
   const d = Math.hypot(dx, dy);
@@ -1374,73 +1439,100 @@ function updateMoveStick(touch) {
     dx = (dx / d) * maxR;
     dy = (dy / d) * maxR;
   }
-  touchMove.dx = dx / maxR;
-  touchMove.dy = dy / maxR;
-  moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  // Gentle 8px move deadzone so slight thumb wobble stays steady
+  if (d < 8) {
+    touchMove.dx = 0;
+    touchMove.dy = 0;
+  } else {
+    touchMove.dx = dx / maxR;
+    touchMove.dy = dy / maxR;
+  }
+  const visR = Math.min(34, (d / maxR) * 34);
+  const ang = Math.atan2(dy, dx);
+  moveKnob.style.transform = `translate(calc(-50% + ${Math.cos(ang) * visR}px), calc(-50% + ${Math.sin(ang) * visR}px))`;
 }
 
 function bindAimStick(element, knobEl, stickState, isSuper) {
+  let lastTouchTime = 0;
+
+  // Desktop click fallback -> Auto-Aim / Auto-Super (suppressed right after mobile touch)
   element.addEventListener('click', () => {
+    if (Date.now() - lastTouchTime < 450) return;
     if (isSuper) pendingAutoSuper = true;
     else pendingAutoAim = true;
   });
 
-  element.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (stickState.active) return;
-    const t = e.changedTouches[0];
-    const rect = element.getBoundingClientRect();
-    stickState.active = true;
-    stickState.id = t.identifier;
-    stickState.originX = rect.left + rect.width / 2;
-    stickState.originY = rect.top + rect.height / 2;
-    stickState.dx = 0;
-    stickState.dy = 0;
-    stickState.maxPull = 0;
-  });
+  element.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      lastTouchTime = Date.now();
+      if (stickState.active) return;
+      const t = e.changedTouches[0];
+      // Anchor origin to exact thumb landing spot so aim NEVER jumps off-center!
+      stickState.active = true;
+      stickState.id = t.identifier;
+      stickState.originX = t.clientX;
+      stickState.originY = t.clientY;
+      stickState.activeAim = false;
+      stickState.magnitude = 0;
+      stickState.angle = 0;
+      stickState.hasSmooth = false;
+      stickState.maxPull = 0;
+    },
+    { passive: false }
+  );
 
-  element.addEventListener('touchmove', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    for (const t of e.changedTouches) {
-      if (t.identifier !== stickState.id) continue;
-      const maxR = 46;
-      let dx = t.clientX - stickState.originX;
-      let dy = t.clientY - stickState.originY;
-      const d = Math.hypot(dx, dy);
-      stickState.maxPull = Math.max(stickState.maxPull, d);
-      if (d > maxR) {
-        dx = (dx / d) * maxR;
-        dy = (dy / d) * maxR;
+  element.addEventListener(
+    'touchmove',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (const t of e.changedTouches) {
+        if (t.identifier !== stickState.id) continue;
+        const rawDx = t.clientX - stickState.originX;
+        const rawDy = t.clientY - stickState.originY;
+        const rawDist = Math.hypot(rawDx, rawDy);
+        stickState.maxPull = Math.max(stickState.maxPull, rawDist);
+
+        const res = computeAimStick(rawDx, rawDy, AIM_STICK_MAX_RADIUS, AIM_STICK_DEADZONE);
+        stickState.activeAim = res.activeAim;
+        stickState.magnitude = res.magnitude;
+        if (res.activeAim) {
+          stickState.angle = res.angle;
+        }
+        knobEl.style.transform = `translate(calc(-50% + ${res.visualX}px), calc(-50% + ${res.visualY}px))`;
       }
-      stickState.dx = dx / maxR;
-      stickState.dy = dy / maxR;
-      knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    }
-  });
+    },
+    { passive: false }
+  );
 
   const endStick = (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier !== stickState.id) continue;
+      lastTouchTime = Date.now();
       if (engine) {
-        const pullMag = Math.hypot(stickState.dx, stickState.dy);
-        if (stickState.maxPull < 14) {
+        if (stickState.maxPull < AIM_STICK_DEADZONE) {
+          // Quick tap -> Auto-Aim / Auto-Super!
           if (isSuper) pendingAutoSuper = true;
           else pendingAutoAim = true;
-        } else if (pullMag > 0.2) {
+        } else if (stickState.activeAim) {
+          // Released while aiming outside deadzone -> Fire smoothly along aimed angle & progressive distance!
           const cfg = isSuper ? engine.player.def.superAbility : engine.player.def.attack;
           pendingManualShot = {
-            angle: Math.atan2(stickState.dy, stickState.dx),
-            dist: pullMag * (cfg.range || 340),
+            angle: stickState.hasSmooth ? stickState.smoothAngle : stickState.angle,
+            dist: Math.max(48, stickState.magnitude * (cfg.range || 340)),
             isSuper,
           };
         }
+        // If dragged out and brought back inside center deadzone -> cancels shot just like real Brawl Stars!
       }
       stickState.active = false;
       stickState.id = null;
-      stickState.dx = 0;
-      stickState.dy = 0;
+      stickState.activeAim = false;
+      stickState.magnitude = 0;
+      stickState.hasSmooth = false;
       stickState.maxPull = 0;
       knobEl.style.transform = 'translate(-50%, -50%)';
     }
