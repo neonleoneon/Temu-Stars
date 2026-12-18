@@ -109,9 +109,10 @@
                 <span>+</span>
               </button>
 
-              <!-- 3D Brawler Showcase Canvas -->
+              <!-- 3D Brawler Showcase Canvas + Coat Hanger Skins Button -->
               <div class="bs-canvas-wrap">
-                <canvas id="lobby-showcase-canvas" width="320" height="270" title="Drag to spin 3D Brawler"></canvas>
+                <button id="open-skins-btn" class="bs-hanger-btn" title="Change 3D Brawler Skin">🧥</button>
+                <canvas id="lobby-showcase-canvas" width="320" height="270" title="Drag to spin • Tap to celebrate"></canvas>
                 <div class="bs-brawler-nameplate">
                   <span class="bs-rarity-dot" id="selected-rarity-dot"></span>
                   <span id="selected-brawler-name">SHELLY</span>
@@ -280,32 +281,41 @@
         </div>
       </section>
 
-      <!-- ===== MODALS ===== -->
-      <!-- SHOP MODAL -->
+      <!-- ===== MODALS & FULL-SCREEN MENUS ===== -->
+      <!-- SHOP SCREEN (Sectioned with Daily Deals, Offers & 3D Skins) -->
       <div id="shop-modal" class="modal hidden">
-        <div class="modal-card modal-wide">
-          <div class="modal-header">
+        <div class="modal-card modal-full">
+          <div class="bs-fullscreen-header">
+            <button class="bs-back-btn" data-close="shop-modal">←</button>
             <h2>🏪 SHOP</h2>
             <div class="modal-resources">
               <span class="modal-pp">⚡ <span id="shop-pp-count">120</span></span>
               <span class="modal-coins">🪙 <span id="shop-coins-count">300</span></span>
               <span style="font-family:var(--font-display);color:#55efc4">💎 <span id="shop-gems-count">30</span></span>
             </div>
-            <button class="modal-close" data-close="shop-modal">✕</button>
           </div>
-          <div class="shop-grid" id="shop-grid"></div>
+          <div class="shop-scroll-body" id="shop-grid"></div>
         </div>
       </div>
 
-      <!-- BRAWL PASS MODAL -->
+      <!-- AUTHENTIC HORIZONTAL DUAL-TRACK BRAWL PASS SCREEN -->
       <div id="pass-modal" class="modal hidden">
-        <div class="modal-card modal-wide">
-          <div class="modal-header">
-            <h2>🎫 BRAWL PASS</h2>
-            <div class="modal-coins" id="pass-modal-xp">XP 0</div>
-            <button class="modal-close" data-close="pass-modal">✕</button>
+        <div class="modal-card modal-full bp-screen">
+          <div class="bs-fullscreen-header bp-header">
+            <button class="bs-back-btn" data-close="pass-modal">←</button>
+            <div class="bp-title-group">
+              <h2>🎫 BRAWL PASS</h2>
+              <span class="bp-season-tag">SEASON 35 • STARR PARK</span>
+            </div>
+            <div class="bp-header-right">
+              <div class="modal-coins" id="pass-modal-xp">XP 0</div>
+              <button id="buy-pass-premium-btn" class="bp-activate-btn">UNLOCK PASS (50 💎)</button>
+            </div>
           </div>
-          <div class="road-list" id="pass-list"></div>
+
+          <div class="bp-track-viewport">
+            <div class="bp-track-grid" id="pass-list"></div>
+          </div>
         </div>
       </div>
 
@@ -322,16 +332,27 @@
 
       <!-- BRAWLERS MODAL -->
       <div id="brawlers-modal" class="modal hidden">
-        <div class="modal-card modal-wide">
-          <div class="modal-header">
-            <h2>BRAWLERS (12)</h2>
+        <div class="modal-card modal-full">
+          <div class="bs-fullscreen-header">
+            <button class="bs-back-btn" data-close="brawlers-modal">←</button>
+            <h2>🥊 BRAWLERS (12)</h2>
             <div class="modal-resources">
               <span class="modal-pp">⚡ <span id="modal-pp-count">120</span></span>
               <span class="modal-coins">🪙 <span id="modal-coins-count">300</span></span>
             </div>
-            <button class="modal-close" data-close="brawlers-modal">✕</button>
           </div>
           <div class="brawlers-grid" id="brawlers-grid"></div>
+        </div>
+      </div>
+
+      <!-- SKINS WARDROBE MODAL -->
+      <div id="skins-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2 id="skins-modal-title">🧥 SKINS</h2>
+            <button class="modal-close" data-close="skins-modal">✕</button>
+          </div>
+          <div class="shop-grid" id="skins-grid"></div>
         </div>
       </div>
 
@@ -346,15 +367,30 @@
         </div>
       </div>
 
-      <!-- TROPHY ROAD MODAL -->
+      <!-- AUTHENTIC HORIZONTAL TROPHY ROAD SCREEN -->
       <div id="road-modal" class="modal hidden">
-        <div class="modal-card modal-wide">
-          <div class="modal-header">
-            <h2>🏆 TROPHY ROAD</h2>
-            <div class="modal-coins">🏆 <span id="road-trophies-count">0</span></div>
-            <button class="modal-close" data-close="road-modal">✕</button>
+        <div class="modal-card modal-full tr-screen">
+          <div class="bs-fullscreen-header tr-header">
+            <button class="bs-back-btn" data-close="road-modal">←</button>
+            <div class="bp-title-group">
+              <h2>🏆 TROPHY ROAD</h2>
+              <span class="bp-season-tag" id="tr-league-tag">STARR PARK ARENA</span>
+            </div>
+            <div class="tr-trophy-pill">🏆 <span id="road-trophies-count">0</span></div>
           </div>
-          <div class="road-list" id="road-list"></div>
+          <div class="tr-track-viewport">
+            <div class="tr-horizontal-track" id="road-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUTHENTIC BRAWL STARS MATCHMAKING SCREEN -->
+      <div id="matchmaking-modal" class="modal hidden">
+        <div class="mm-screen">
+          <div class="mm-spinner">⭐</div>
+          <div class="mm-mode-name" id="mm-mode-name">GEM GRAB</div>
+          <div class="mm-status" id="mm-status">PLAYERS FOUND: 6 / 6</div>
+          <button id="mm-cancel-btn" class="rail-btn rail-dark compact-btn">EXIT</button>
         </div>
       </div>
 

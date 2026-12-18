@@ -4,23 +4,16 @@ Authentic 3D web-based Brawl Stars arena built with **Three.js**, **HTML5 Canvas
 
 🎮 **Live Play:** https://neonleoneon.github.io/Temu-Stars/
 
-## Features (`v3.0.0`)
+## Features (`v4.0.0`)
 - **6 Classic Brawl Stars Game Modes**:
-  - 💎 **Gem Grab (3v3)** — Collect 10 gems from the mine and hold them for 15 seconds.
-  - ☠️ **Solo Showdown (10 Players)** — Smash Power Cube crates, dodge the closing poison cloud, be the last brawler standing.
-  - ⚽ **Brawl Ball (3v3)** — Dribble, pass, and score 2 goals; use your Super for a wall-breaking power kick!
-  - ⭐ **Bounty (3v3)** — Stack Bounty Stars with every elimination.
-  - 🔐 **Heist (3v3)** — Destroy the enemy team's 3D Safe while defending your own!
-  - 💀 **Knockout (3v3)** — Best-of-3 elimination rounds with closing poison smoke and no mid-round respawns!
-- **12 Iconic 3D Brawlers** with articulated Three.js toon-shaded models, signature 3D weapons, **Gadgets**, **Star Powers**, **Hypercharges**, **Ranks (1–35)**, and **Power Levels (1–11)**:
-  - **Shelly**, **Nita** (+ 3D Bear **Bruce**), **Colt**, **El Primo**, **Barley**, **Poco**, **Bull**, **Piper**, **Mortis**, **Spike**, **Crow** (Poison DoT), and **Leon** (True Invisibility!).
-- **Authentic 4-Tap Starr Drops & Trophy Road**:
-  - Tap the smiling **Starr Drop** 4 times for chances to upgrade **Rare → Super Rare → Epic → Mythic → Legendary**, then tap to crack it open!
-  - Earn free Daily Win Starr Drops (1, 4, and 8 wins) and claim Coins, Power Points, Gems, and Starr Drops along the **Trophy Road**.
+  - 💎 **Gem Grab (3v3)**, ☠️ **Solo Showdown (10 Players)**, ⚽ **Brawl Ball (3v3 with 3D Goal Nets & Mowed Stadium Turf)**, ⭐ **Bounty (3v3)**, 🔐 **Heist (3v3 with 3D Vault Safes)**, and 💀 **Knockout (3v3 Best-of-3)**.
+- **Supercell-Style 3D Graphics & 3D Skins**:
+  - **12 Iconic 3D Brawlers** (**Shelly, Nita + Bruce, Colt, El Primo, Barley, Poco, Bull, Piper, Mortis, Spike, Crow, Leon**) with 4-step cel-shading, **crisp black 3D comic outlines**, soft contact shadows, procedural wooden crate & carved brick textures, rippling animated water, 3D shockwave rings, intro camera sweep, and **13 unlockable 3D Skins** (Star Shelly, Bandita Shelly, Panda Nita, Outlaw Colt, El Rudo Primo, Sakura Spike, Phoenix Crow, Shark Leon, and more!).
+- **1:1 Authentic Brawl Stars Menus**:
+  - **Horizontal Scrolling Trophy Road** with League Arenas & glowing progress rail, **Horizontal Dual-Track Brawl Pass** (Gold Premium + Blue Free rows), **Sectioned Shop** with Daily Freebie & 3D Skins, **Coat Hanger Skins Wardrobe**, **4-Tap Upgradeable Starr Drops**, **Quests**, **Win Streaks**, **Club/Friends/News**, and **Matchmaking Screen**.
 - **Simultaneous Walk & Shoot Controls**:
-  - **Mobile Twin-Stick Multi-Touch**: Walk anywhere on the left side with a dynamic blue joystick while aiming & firing the red Attack stick, yellow Super stick, green Gadget button, purple Hypercharge button, and Emote Pins at the exact same time!
-  - **Desktop**: `WASD`/Arrows to walk simultaneously while aiming & shooting with Mouse Left-Click (`Space` Auto-Aim, `Q`/Right-Click Super, `F` Gadget, `R` Hypercharge, `1–4` Emote Pins).
-- **Visible Version Number**: Synced automatically from `package.json` (`v3.0.0`) and displayed in the Lobby and Match HUD.
+  - Mobile multi-touch twin-stick controls + Desktop `WASD` + Mouse (`Space` Auto-Aim, `Q` Super, `F` Gadget, `R` Hypercharge, `1–4` Emote Pins).
+- **Visible Version Number**: Synced automatically from `package.json` (`v4.0.0`) and displayed in the Lobby, Settings, and Match HUD.
 
 ## Development & Testing
 ```bash

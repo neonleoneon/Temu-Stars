@@ -126,3 +126,33 @@ describe('Shop, Brawl Pass, Quests, and Win Streak', () => {
     expect(profile.brawlPassXp).toBe(490);
   });
 });
+
+import { activateBrawlPassPremium, buySkin, equipSkin } from '../src/engine/storage.js';
+
+describe('3D Skins & Dual-Track Brawl Pass Premium', () => {
+  it('buys and equips 3D skins and reverts to Classic skin', () => {
+    const profile = createDefaultProfile();
+    profile.coins = 400;
+    const buyRes = buySkin(profile, 'bandita_shelly');
+    expect(buyRes.ok).toBe(true);
+    expect(profile.ownedSkins).toContain('bandita_shelly');
+    expect(profile.equippedSkins.shelly).toBe('bandita_shelly');
+
+    equipSkin(profile, 'shelly', null);
+    expect(profile.equippedSkins.shelly).toBeUndefined();
+  });
+
+  it('activates Gold Brawl Pass and claims both Free and Premium rewards', () => {
+    const profile = createDefaultProfile();
+    profile.gems = 60;
+    profile.brawlPassXp = 300;
+
+    // Cannot claim premium before activating
+    expect(claimBrawlPassTier(profile, 1, 'premium').ok).toBe(false);
+
+    expect(activateBrawlPassPremium(profile).ok).toBe(true);
+    expect(profile.brawlPassPremium).toBe(true);
+    expect(claimBrawlPassTier(profile, 1, 'free').ok).toBe(true);
+    expect(claimBrawlPassTier(profile, 1, 'premium').ok).toBe(true);
+  });
+});

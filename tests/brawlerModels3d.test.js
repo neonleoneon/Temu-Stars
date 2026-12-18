@@ -43,3 +43,13 @@ describe('3D Brawler & Pet Models (Three.js)', () => {
     expect(bearMeshes).toBeGreaterThanOrEqual(10);
   });
 });
+
+describe('3D Comic Outlines & Skin Restyling', () => {
+  it('attaches comic outline meshes and applies Skin palettes cleanly', () => {
+    const classic = buildBrawlerModel('shelly');
+    const starShelly = buildBrawlerModel('shelly', 'star_shelly');
+    expect(classic.outlines.length).toBeGreaterThan(2);
+    expect(starShelly.outlines.length).toBeGreaterThan(2);
+    expect(starShelly.materials.length).toBe(classic.materials.length);
+  });
+});

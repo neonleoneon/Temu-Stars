@@ -1,23 +1,35 @@
 import * as THREE from 'three';
+import { getSkinById } from '../data/skins.js';
 
 let cachedGradientMap = null;
+let cachedOutlineMat = null;
 
 /**
- * Creates a crisp 3-step toon gradient texture for authentic Brawl Stars cel-shading.
+ * Creates a crisp 4-step toon gradient texture for authentic Brawl Stars cel-shading.
  */
 export function getToonGradientMap() {
   if (cachedGradientMap) return cachedGradientMap;
   const data = new Uint8Array([
-    115, 115, 115, 255,
-    195, 195, 195, 255,
+    105, 105, 105, 255,
+    170, 170, 170, 255,
+    225, 225, 225, 255,
     255, 255, 255, 255,
   ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
   cachedGradientMap = tex;
   return tex;
+}
+
+export function getOutlineMat() {
+  if (cachedOutlineMat) return cachedOutlineMat;
+  cachedOutlineMat = new THREE.MeshBasicMaterial({
+    color: 0x0e1320,
+    side: THREE.BackSide,
+  });
+  return cachedOutlineMat;
 }
 
 export function toonMat(color, opts = {}) {
@@ -174,7 +186,7 @@ function buildCactusBall() {
  * Builds a complete, articulated 3D Brawl Stars character rig for the given brawler ID.
  * Returns { root, bodyGroup, headGroup, leftArm, rightArm, leftLeg, rightLeg, weaponPivot, materials }.
  */
-export function buildBrawlerModel(brawlerId) {
+export function buildBrawlerModel(brawlerId, skinId = null) {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
@@ -664,16 +676,52 @@ export function buildBrawlerModel(brawlerId) {
     rightArm.add(weaponPivot);
   }
 
-  // Collect all unique materials for hit-flash, poison tint, and stealth transparency
+  // Collect toon materials, apply equipped Skin palette overrides, and attach crisp Brawl Stars comic outlines
+  const skin = skinId ? getSkinById(skinId) : null;
   const materials = [];
+  const outlineTargets = [];
+  const matIndexMap = new Map();
+
   root.traverse((obj) => {
     if (obj.isMesh && obj.material && obj.material.isMeshToonMaterial) {
-      materials.push({
-        mat: obj.material,
-        origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0),
-      });
+      if (!matIndexMap.has(obj.material)) {
+        matIndexMap.set(obj.material, matIndexMap.size);
+        // Apply Skin palette to non-white/non-dark outfit materials
+        if (skin && skin.palette) {
+          const hex = obj.material.color.getHex();
+          const isEyeOrBlack = hex === 0xffffff || hex === 0x111520 || hex === 0x161922 || hex === 0x222633;
+          if (!isEyeOrBlack) {
+            const idx = matIndexMap.get(obj.material);
+            const keys = ['primary', 'accent', 'hair', 'secondary'];
+            const chosen = skin.palette[keys[idx % keys.length]];
+            if (chosen !== undefined) obj.material.color.setHex(chosen);
+          }
+        }
+        materials.push({
+          mat: obj.material,
+          origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0),
+        });
+      }
+      // Add subtle comic outline on main silhouette pieces (skip tiny eye highlights)
+      if (obj.geometry && obj.geometry.boundingSphere === null) {
+        obj.geometry.computeBoundingSphere();
+      }
+      const rad = obj.geometry?.boundingSphere?.radius || 0;
+      if (rad >= 0.14) {
+        outlineTargets.push(obj);
+      }
     }
   });
+
+  const outlineMat = getOutlineMat();
+  const outlines = [];
+  for (const mesh of outlineTargets) {
+    const out = new THREE.Mesh(mesh.geometry, outlineMat);
+    out.scale.setScalar(1.065);
+    out.userData.isOutline = true;
+    mesh.add(out);
+    outlines.push(out);
+  }
 
   return {
     root,
@@ -685,11 +733,12 @@ export function buildBrawlerModel(brawlerId) {
     rightLeg,
     weaponPivot,
     materials,
+    outlines,
   };
 }
 
 /**
- * Builds Nita's 3D summoned Bear companion ("Bruce").
+ * Builds Nita's 3D summoned Bear companion ("Bruce") with crisp comic outlines.
  */
 export function buildBearModel(isAlly = true) {
   const root = new THREE.Group();
@@ -698,43 +747,57 @@ export function buildBearModel(isAlly = true) {
   const scarf = toonMat(isAlly ? 0x2e86de : 0xee5253);
   const dark = toonMat(0x111520);
 
-  // Chunky bear body
-  addMesh(root, new THREE.SphereGeometry(0.54, 16, 14), fur, [0, 0.68, 0], [0, 0, 0], [1.05, 1.05, 0.95]);
-  // Team bandana scarf
-  addMesh(root, new THREE.TorusGeometry(0.42, 0.09, 8, 16), scarf, [0, 1.05, 0.04], [Math.PI / 2, 0, 0]);
-  // Bear head + ears + snout
-  addMesh(root, new THREE.SphereGeometry(0.4, 16, 14), fur, [0, 1.32, 0.08]);
+  const parts = [];
+  parts.push(addMesh(root, new THREE.SphereGeometry(0.54, 16, 14), fur, [0, 0.68, 0], [0, 0, 0], [1.05, 1.05, 0.95]));
+  parts.push(addMesh(root, new THREE.TorusGeometry(0.42, 0.09, 8, 16), scarf, [0, 1.05, 0.04], [Math.PI / 2, 0, 0]));
+  parts.push(addMesh(root, new THREE.SphereGeometry(0.4, 16, 14), fur, [0, 1.32, 0.08]));
   addMesh(root, new THREE.SphereGeometry(0.13, 10, 8), fur, [-0.3, 1.62, 0.05]);
   addMesh(root, new THREE.SphereGeometry(0.13, 10, 8), fur, [0.3, 1.62, 0.05]);
   addMesh(root, new THREE.SphereGeometry(0.19, 12, 10), snoutMat, [0, 1.24, 0.42]);
   addMesh(root, new THREE.SphereGeometry(0.06, 8, 8), dark, [0, 1.3, 0.58]);
   addMesh(root, new THREE.SphereGeometry(0.05, 8, 8), dark, [-0.14, 1.4, 0.42]);
   addMesh(root, new THREE.SphereGeometry(0.05, 8, 8), dark, [0.14, 1.4, 0.42]);
-  // Big paws & legs
-  addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [-0.54, 0.78, 0.14], [-0.7, 0, 0.2]);
-  addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [0.54, 0.78, 0.14], [-0.7, 0, -0.2]);
+  parts.push(addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [-0.54, 0.78, 0.14], [-0.7, 0, 0.2]));
+  parts.push(addMesh(root, new THREE.CapsuleGeometry(0.15, 0.34, 6, 8), fur, [0.54, 0.78, 0.14], [-0.7, 0, -0.2]));
   addMesh(root, new THREE.CylinderGeometry(0.16, 0.15, 0.32, 10), fur, [-0.24, 0.18, 0]);
   addMesh(root, new THREE.CylinderGeometry(0.16, 0.15, 0.32, 10), fur, [0.24, 0.18, 0]);
+
+  const outlineMat = getOutlineMat();
+  for (const m of parts) {
+    const out = new THREE.Mesh(m.geometry, outlineMat);
+    out.scale.setScalar(1.06);
+    m.add(out);
+  }
 
   root.scale.setScalar(0.75);
   return root;
 }
 
 /**
- * Animates walking, idle bounce, attack recoil, hit-flash, poison tint, and invisibility fade.
+ * Animates walking, idle bounce, lobby celebrate hop, attack recoil, hit-flash, poison tint, and invisibility fade.
  */
 export function animateBrawlerModel(
   rig,
-  { time = 0, speedRatio = 0, hitFlash = false, poisoned = false, invisible = false, attackRecoil = 0, isLobby = false } = {}
+  {
+    time = 0,
+    speedRatio = 0,
+    hitFlash = false,
+    poisoned = false,
+    invisible = false,
+    attackRecoil = 0,
+    celebrate = 0,
+    isLobby = false,
+  } = {}
 ) {
   const walkCycle = time * 12;
   const swing = Math.min(1, speedRatio) * 0.65;
 
   if (isLobby) {
-    rig.bodyGroup.position.y = Math.sin(time * 3.0) * 0.04;
-    rig.headGroup.rotation.y = Math.sin(time * 1.4) * 0.14;
-    rig.leftArm.rotation.x = Math.sin(time * 2.4) * 0.08;
-    rig.rightArm.rotation.x = -Math.sin(time * 2.4) * 0.08;
+    const hop = celebrate > 0 ? Math.sin(celebrate * Math.PI) * 0.42 : 0;
+    rig.bodyGroup.position.y = Math.sin(time * 3.0) * 0.04 + hop;
+    rig.headGroup.rotation.y = Math.sin(time * 1.4) * 0.16;
+    rig.leftArm.rotation.x = celebrate > 0 ? -1.4 : Math.sin(time * 2.4) * 0.08;
+    rig.rightArm.rotation.x = celebrate > 0 ? -1.4 : -Math.sin(time * 2.4) * 0.08;
     rig.leftLeg.rotation.x = 0;
     rig.rightLeg.rotation.x = 0;
   } else {
@@ -743,6 +806,10 @@ export function animateBrawlerModel(
     rig.leftArm.rotation.x = -Math.sin(walkCycle) * swing * 0.5;
     rig.rightArm.rotation.x = attackRecoil > 0 ? -0.55 * (attackRecoil / 0.16) : Math.sin(walkCycle) * swing * 0.25;
     rig.bodyGroup.position.y = Math.abs(Math.sin(walkCycle)) * swing * 0.14;
+  }
+
+  if (rig.outlines) {
+    for (const o of rig.outlines) o.visible = !invisible;
   }
 
   for (const entry of rig.materials) {

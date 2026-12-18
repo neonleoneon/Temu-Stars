@@ -1,4 +1,5 @@
 import { BRAWLERS } from '../data/brawlers.js';
+import { getSkinById } from '../data/skins.js';
 
 const STORAGE_KEY = 'temu_stars_profile_v1';
 
@@ -14,33 +15,85 @@ const LEGACY_ID_MAP = {
 };
 
 export const TROPHY_ROAD = [
-  { id: 'tr_10', trophies: 10, label: '100 Coins', type: 'coins', amount: 100, icon: '🪙' },
-  { id: 'tr_25', trophies: 25, label: '1x Starr Drop', type: 'starr_drop', amount: 1, icon: '⭐' },
-  { id: 'tr_50', trophies: 50, label: '120 Power Points', type: 'power_points', amount: 120, icon: '⚡' },
-  { id: 'tr_80', trophies: 80, label: '250 Coins', type: 'coins', amount: 250, icon: '🪙' },
-  { id: 'tr_120', trophies: 120, label: '2x Starr Drops', type: 'starr_drop', amount: 2, icon: '⭐' },
-  { id: 'tr_175', trophies: 175, label: '20 Gems', type: 'gems', amount: 20, icon: '💎' },
-  { id: 'tr_250', trophies: 250, label: '450 Coins', type: 'coins', amount: 450, icon: '🪙' },
-  { id: 'tr_350', trophies: 350, label: 'Epic+ Starr Drop', type: 'starr_drop_epic', amount: 1, icon: '🌟' },
-  { id: 'tr_500', trophies: 500, label: '50 Gems', type: 'gems', amount: 50, icon: '💎' },
+  { id: 'tr_10', trophies: 10, league: 'STARR PARK', label: '150 Coins', type: 'coins', amount: 150, icon: '🪙', color: '#f39c12' },
+  { id: 'tr_25', trophies: 25, league: 'STARR PARK', label: 'Starr Drop', type: 'starr_drop', amount: 1, icon: '⭐', color: '#2ecc71' },
+  { id: 'tr_50', trophies: 50, league: 'WILD WEST', label: '150 Power Points', type: 'power_points', amount: 150, icon: '⚡', color: '#be2edd' },
+  { id: 'tr_80', trophies: 80, league: 'WILD WEST', label: '300 Coins', type: 'coins', amount: 300, icon: '🪙', color: '#f39c12' },
+  { id: 'tr_120', trophies: 120, league: 'RETROPOLIS', label: '2x Starr Drops', type: 'starr_drop', amount: 2, icon: '⭐', color: '#00a8ff' },
+  { id: 'tr_175', trophies: 175, league: 'RETROPOLIS', label: '25 Gems', type: 'gems', amount: 25, icon: '💎', color: '#00d2d3' },
+  { id: 'tr_250', trophies: 250, league: 'BRAWL STADIUM', label: '500 Coins', type: 'coins', amount: 500, icon: '🪙', color: '#f39c12' },
+  { id: 'tr_350', trophies: 350, league: 'BRAWL STADIUM', label: 'Epic+ Starr Drop', type: 'starr_drop_epic', amount: 1, icon: '🌟', color: '#be2edd' },
+  { id: 'tr_500', trophies: 500, league: 'STARR FORCE', label: '60 Gems', type: 'gems', amount: 60, icon: '💎', color: '#00d2d3' },
+  { id: 'tr_750', trophies: 750, league: 'STARR FORCE', label: '3x Starr Drops', type: 'starr_drop', amount: 3, icon: '👑', color: '#ffd32a' },
 ];
 
 export const BRAWL_PASS_TIERS = [
-  { tier: 1, xpReq: 100, label: '150 Coins', type: 'coins', amount: 150, icon: '🪙' },
-  { tier: 2, xpReq: 250, label: '1x Starr Drop', type: 'starr_drop', amount: 1, icon: '⭐' },
-  { tier: 3, xpReq: 450, label: '120 Power Points', type: 'power_points', amount: 120, icon: '⚡' },
-  { tier: 4, xpReq: 700, label: '250 Coins', type: 'coins', amount: 250, icon: '🪙' },
-  { tier: 5, xpReq: 1000, label: '20 Gems', type: 'gems', amount: 20, icon: '💎' },
-  { tier: 6, xpReq: 1350, label: '2x Starr Drops', type: 'starr_drop', amount: 2, icon: '⭐' },
-  { tier: 7, xpReq: 1750, label: '300 Power Points', type: 'power_points', amount: 300, icon: '⚡' },
-  { tier: 8, xpReq: 2200, label: '500 Coins', type: 'coins', amount: 500, icon: '🪙' },
-  { tier: 9, xpReq: 2700, label: '30 Gems', type: 'gems', amount: 30, icon: '💎' },
-  { tier: 10, xpReq: 3300, label: '3x Starr Drops', type: 'starr_drop', amount: 3, icon: '🌟' },
+  {
+    tier: 1,
+    xpReq: 100,
+    free: { label: '150 Coins', type: 'coins', amount: 150, icon: '🪙' },
+    premium: { label: '2x Starr Drops', type: 'starr_drop', amount: 2, icon: '⭐' },
+  },
+  {
+    tier: 2,
+    xpReq: 250,
+    free: { label: 'Starr Drop', type: 'starr_drop', amount: 1, icon: '⭐' },
+    premium: { label: '250 Power Points', type: 'power_points', amount: 250, icon: '⚡' },
+  },
+  {
+    tier: 3,
+    xpReq: 450,
+    free: { label: '120 Power Points', type: 'power_points', amount: 120, icon: '⚡' },
+    premium: { label: '400 Coins', type: 'coins', amount: 400, icon: '🪙' },
+  },
+  {
+    tier: 4,
+    xpReq: 700,
+    free: { label: '250 Coins', type: 'coins', amount: 250, icon: '🪙' },
+    premium: { label: '25 Gems', type: 'gems', amount: 25, icon: '💎' },
+  },
+  {
+    tier: 5,
+    xpReq: 1000,
+    free: { label: '20 Gems', type: 'gems', amount: 20, icon: '💎' },
+    premium: { label: '3x Starr Drops', type: 'starr_drop', amount: 3, icon: '🌟' },
+  },
+  {
+    tier: 6,
+    xpReq: 1350,
+    free: { label: '2x Starr Drops', type: 'starr_drop', amount: 2, icon: '⭐' },
+    premium: { label: '500 Coins', type: 'coins', amount: 500, icon: '🪙' },
+  },
+  {
+    tier: 7,
+    xpReq: 1750,
+    free: { label: '300 Power Points', type: 'power_points', amount: 300, icon: '⚡' },
+    premium: { label: '400 Power Points', type: 'power_points', amount: 400, icon: '⚡' },
+  },
+  {
+    tier: 8,
+    xpReq: 2200,
+    free: { label: '500 Coins', type: 'coins', amount: 500, icon: '🪙' },
+    premium: { label: '35 Gems', type: 'gems', amount: 35, icon: '💎' },
+  },
+  {
+    tier: 9,
+    xpReq: 2700,
+    free: { label: '30 Gems', type: 'gems', amount: 30, icon: '💎' },
+    premium: { label: '750 Coins', type: 'coins', amount: 750, icon: '🪙' },
+  },
+  {
+    tier: 10,
+    xpReq: 3300,
+    free: { label: '3x Starr Drops', type: 'starr_drop', amount: 3, icon: '🌟' },
+    premium: { label: '5x Starr Drops', type: 'starr_drop', amount: 5, icon: '👑' },
+  },
 ];
 
 export const SHOP_OFFERS = [
   {
     id: 'daily_freebie',
+    section: 'DAILY DEALS',
     title: 'DAILY FREEBIE',
     subtitle: '+100 Coins & 1 Starr Drop',
     icon: '🎁',
@@ -51,7 +104,8 @@ export const SHOP_OFFERS = [
   },
   {
     id: 'pp_pack',
-    title: 'POWER POINTS PACK',
+    section: 'DAILY DEALS',
+    title: 'POWER POINTS',
     subtitle: '+150 Power Points',
     icon: '⚡',
     currency: 'coins',
@@ -61,6 +115,7 @@ export const SHOP_OFFERS = [
   },
   {
     id: 'starr_bundle',
+    section: 'SPECIAL OFFERS',
     title: '3x STARR DROPS',
     subtitle: '3 Upgradeable Starr Drops!',
     icon: '⭐',
@@ -71,6 +126,7 @@ export const SHOP_OFFERS = [
   },
   {
     id: 'coin_vault',
+    section: 'RESOURCES',
     title: 'COIN VAULT',
     subtitle: '+650 Coins',
     icon: '🪙',
@@ -81,6 +137,7 @@ export const SHOP_OFFERS = [
   },
   {
     id: 'mega_starr_pack',
+    section: 'SPECIAL OFFERS',
     title: 'MEGA STARR PACK',
     subtitle: '5x Starr Drops + 200 PP',
     icon: '🌟',
@@ -113,7 +170,9 @@ export function createDefaultProfile() {
     playerName: 'BRAWLER',
     xpLevel: 1,
     brawlPassXp: 0,
+    brawlPassPremium: false,
     claimedPassTiers: [],
+    claimedPremiumPassTiers: [],
     trophies: 0,
     coins: 300,
     powerPoints: 120,
@@ -126,6 +185,8 @@ export function createDefaultProfile() {
     claimedRoadIds: [],
     questProgress: { wins: 0, kills: 0, damage: 0, matches: 0 },
     claimedQuestIds: [],
+    ownedSkins: [],
+    equippedSkins: {},
     clubName: 'TEMU LEGENDS',
     matchesPlayed: 0,
     selectedBrawlerId: 'shelly',
@@ -152,9 +213,13 @@ export function loadProfile(storage = typeof localStorage !== 'undefined' ? loca
       winStreak: typeof parsed.winStreak === 'number' ? parsed.winStreak : 0,
       xpLevel: typeof parsed.xpLevel === 'number' ? parsed.xpLevel : 1,
       brawlPassXp: typeof parsed.brawlPassXp === 'number' ? parsed.brawlPassXp : 0,
+      brawlPassPremium: Boolean(parsed.brawlPassPremium),
       claimedPassTiers: Array.isArray(parsed.claimedPassTiers) ? parsed.claimedPassTiers : [],
+      claimedPremiumPassTiers: Array.isArray(parsed.claimedPremiumPassTiers) ? parsed.claimedPremiumPassTiers : [],
       claimedRoadIds: Array.isArray(parsed.claimedRoadIds) ? parsed.claimedRoadIds : [],
       claimedQuestIds: Array.isArray(parsed.claimedQuestIds) ? parsed.claimedQuestIds : [],
+      ownedSkins: Array.isArray(parsed.ownedSkins) ? parsed.ownedSkins : [],
+      equippedSkins: parsed.equippedSkins && typeof parsed.equippedSkins === 'object' ? { ...parsed.equippedSkins } : {},
       questProgress: { ...fallback.questProgress, ...(parsed.questProgress || {}) },
       selectedBrawlerId: BRAWLERS.some((b) => b.id === migratedSelected) ? migratedSelected : 'shelly',
       brawlers: { ...fallback.brawlers },
@@ -185,7 +250,7 @@ export function saveProfile(profile, storage = typeof localStorage !== 'undefine
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch {
-    // Ignore quota/storage errors in restricted environments
+    // Ignore storage quota errors
   }
 }
 
@@ -244,6 +309,39 @@ export function upgradeBrawler(profile, brawlerId) {
   return { ok: true, newLevel: state.powerLevel, coinsSpent: totalCoinCost, ppSpent: usedPP };
 }
 
+export function buySkin(profile, skinId) {
+  const skin = getSkinById(skinId);
+  if (!skin) return { ok: false, reason: 'Unknown skin' };
+  if (!Array.isArray(profile.ownedSkins)) profile.ownedSkins = [];
+  if (profile.ownedSkins.includes(skinId)) return { ok: false, reason: 'Already owned' };
+
+  if (skin.currency === 'gems') {
+    if (profile.gems < skin.cost) return { ok: false, reason: `Need ${skin.cost} Gems` };
+    profile.gems -= skin.cost;
+  } else {
+    if (profile.coins < skin.cost) return { ok: false, reason: `Need ${skin.cost} Coins` };
+    profile.coins -= skin.cost;
+  }
+
+  profile.ownedSkins.push(skinId);
+  if (!profile.equippedSkins) profile.equippedSkins = {};
+  profile.equippedSkins[skin.brawlerId] = skinId;
+  return { ok: true, skin };
+}
+
+export function equipSkin(profile, brawlerId, skinId = null) {
+  if (!profile.equippedSkins) profile.equippedSkins = {};
+  if (!skinId) {
+    delete profile.equippedSkins[brawlerId];
+    return { ok: true };
+  }
+  if (!(profile.ownedSkins || []).includes(skinId)) {
+    return { ok: false, reason: 'Skin not owned' };
+  }
+  profile.equippedSkins[brawlerId] = skinId;
+  return { ok: true };
+}
+
 export function buyShopOffer(profile, offerId) {
   const offer = SHOP_OFFERS.find((o) => o.id === offerId);
   if (!offer) return { ok: false, reason: 'Unknown offer' };
@@ -267,6 +365,15 @@ export function buyShopOffer(profile, offerId) {
   return { ok: true, offer };
 }
 
+export function activateBrawlPassPremium(profile) {
+  const cost = 50;
+  if (profile.brawlPassPremium) return { ok: false, reason: 'Already active!' };
+  if (profile.gems < cost) return { ok: false, reason: `Need ${cost} Gems` };
+  profile.gems -= cost;
+  profile.brawlPassPremium = true;
+  return { ok: true };
+}
+
 export function recordMatchResult(
   profile,
   { brawlerId, victory, trophyDelta, coinReward, ppReward = 25, kills = 0, damageDealt = 0 }
@@ -274,13 +381,11 @@ export function recordMatchResult(
   const bState = profile.brawlers[brawlerId];
   profile.matchesPlayed += 1;
 
-  // Update Quests
   if (!profile.questProgress) profile.questProgress = { wins: 0, kills: 0, damage: 0, matches: 0 };
   profile.questProgress.matches += 1;
   profile.questProgress.kills += kills;
   profile.questProgress.damage += damageDealt;
 
-  // Win Streak & Bonus Trophies (real Brawl Stars Win Streak mechanic!)
   let streakBonus = 0;
   let earnedStarrDrop = false;
   if (victory) {
@@ -315,12 +420,20 @@ export function recordMatchResult(
   profile.coins += coinReward;
   profile.powerPoints = (profile.powerPoints || 0) + ppReward;
 
-  // Battle XP for Brawl Pass & Profile XP Level
   const xpGain = victory ? 120 : 60;
   profile.brawlPassXp = (profile.brawlPassXp || 0) + xpGain;
   profile.xpLevel = 1 + Math.floor(profile.brawlPassXp / 200);
 
   return { trophyDelta: actualDelta, streakBonus, coinReward, ppReward, xpGain, earnedStarrDrop };
+}
+
+function grantSimpleReward(profile, reward) {
+  if (reward.type === 'coins') profile.coins += reward.amount;
+  else if (reward.type === 'power_points') profile.powerPoints = (profile.powerPoints || 0) + reward.amount;
+  else if (reward.type === 'gems') profile.gems += reward.amount;
+  else if (reward.type === 'starr_drop' || reward.type === 'starr_drop_epic') {
+    profile.pendingStarrDrops = (profile.pendingStarrDrops || 0) + reward.amount;
+  }
 }
 
 export function claimTrophyRoadReward(profile, milestoneId) {
@@ -331,30 +444,30 @@ export function claimTrophyRoadReward(profile, milestoneId) {
   if (profile.claimedRoadIds.includes(milestoneId)) return { ok: false, reason: 'Already claimed' };
 
   profile.claimedRoadIds.push(milestoneId);
-  if (milestone.type === 'coins') profile.coins += milestone.amount;
-  else if (milestone.type === 'power_points') profile.powerPoints = (profile.powerPoints || 0) + milestone.amount;
-  else if (milestone.type === 'gems') profile.gems += milestone.amount;
-  else if (milestone.type === 'starr_drop' || milestone.type === 'starr_drop_epic') {
-    profile.pendingStarrDrops = (profile.pendingStarrDrops || 0) + milestone.amount;
-  }
-
+  grantSimpleReward(profile, milestone);
   return { ok: true, milestone };
 }
 
-export function claimBrawlPassTier(profile, tierNum) {
+export function claimBrawlPassTier(profile, tierNum, track = 'free') {
   const tier = BRAWL_PASS_TIERS.find((t) => t.tier === tierNum);
   if (!tier) return { ok: false, reason: 'Unknown tier' };
   if ((profile.brawlPassXp || 0) < tier.xpReq) return { ok: false, reason: 'Not enough XP' };
+
+  if (track === 'premium') {
+    if (!profile.brawlPassPremium) return { ok: false, reason: 'Unlock Brawl Pass first!' };
+    if (!Array.isArray(profile.claimedPremiumPassTiers)) profile.claimedPremiumPassTiers = [];
+    if (profile.claimedPremiumPassTiers.includes(tierNum)) return { ok: false, reason: 'Already claimed' };
+    profile.claimedPremiumPassTiers.push(tierNum);
+    grantSimpleReward(profile, tier.premium);
+    return { ok: true, tier, reward: tier.premium };
+  }
+
   if (!Array.isArray(profile.claimedPassTiers)) profile.claimedPassTiers = [];
   if (profile.claimedPassTiers.includes(tierNum)) return { ok: false, reason: 'Already claimed' };
 
   profile.claimedPassTiers.push(tierNum);
-  if (tier.type === 'coins') profile.coins += tier.amount;
-  else if (tier.type === 'power_points') profile.powerPoints = (profile.powerPoints || 0) + tier.amount;
-  else if (tier.type === 'gems') profile.gems += tier.amount;
-  else if (tier.type === 'starr_drop') profile.pendingStarrDrops = (profile.pendingStarrDrops || 0) + tier.amount;
-
-  return { ok: true, tier };
+  grantSimpleReward(profile, tier.free);
+  return { ok: true, tier, reward: tier.free };
 }
 
 export function claimQuestReward(profile, questId) {

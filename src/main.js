@@ -1,14 +1,18 @@
 import './styles.css';
 import { BRAWLERS, getBrawlerById, getBrawlerRank, getScaledStats, RARITIES } from './data/brawlers.js';
+import { BRAWLER_SKINS, getSkinsForBrawler } from './data/skins.js';
 import { GAME_MODES, getModeById } from './data/maps.js';
 import { GameEngine } from './engine/gameEngine.js';
 import { createStarrDropSession, STARR_DROP_RARITIES, tapStarrDrop } from './engine/starrDrops.js';
 import {
+  activateBrawlPassPremium,
   BRAWL_PASS_TIERS,
   buyShopOffer,
+  buySkin,
   claimBrawlPassTier,
   claimQuestReward,
   claimTrophyRoadReward,
+  equipSkin,
   getBrawlPassProgress,
   getNextTrophyMilestone,
   getUnclaimedRoadCount,
@@ -142,43 +146,82 @@ function updateLobbyUI() {
   el('mode-subtitle').textContent = mode.subtitle;
 }
 
-// ===== SHOP MODAL =====
+// ===== SECTIONED BRAWL STARS SHOP (DAILY DEALS + OFFERS + 3D SKINS) =====
 function renderShopModal() {
-  const grid = el('shop-grid');
-  grid.innerHTML = '';
+  const container = el('shop-grid');
+  container.innerHTML = '';
   el('shop-pp-count').textContent = profile.powerPoints || 0;
   el('shop-coins-count').textContent = profile.coins;
   el('shop-gems-count').textContent = profile.gems;
 
-  for (const offer of SHOP_OFFERS) {
-    const isFree = offer.currency === 'free';
-    const claimed = isFree && profile.dailyFreebieClaimed;
-    const card = document.createElement('div');
-    card.className = `shop-card ${isFree ? 'free-card' : ''}`;
+  const sections = ['DAILY DEALS', 'SPECIAL OFFERS', 'RESOURCES'];
+  for (const sec of sections) {
+    const offers = SHOP_OFFERS.filter((o) => o.section === sec);
+    if (offers.length === 0) continue;
 
-    const priceLabel = isFree
-      ? claimed
-        ? 'CLAIMED ✓'
-        : 'FREE!'
-      : offer.currency === 'coins'
-      ? `${offer.cost} 🪙`
-      : `${offer.cost} 💎`;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="shop-section-banner">${sec}</div><div class="shop-section-row"></div>`;
+    const row = wrap.querySelector('.shop-section-row');
 
-    card.innerHTML = `
-      <span class="shop-tag">${offer.tag}</span>
-      <div class="shop-icon">${offer.icon}</div>
-      <div class="shop-title">${offer.title}</div>
-      <div class="shop-sub">${offer.subtitle}</div>
-      <button class="card-btn ${claimed ? 'btn-selected' : isFree ? 'btn-selected' : 'btn-upgrade'}" data-buy-offer="${offer.id}" ${
-      claimed ? 'disabled' : ''
-    }>
-        ${priceLabel}
-      </button>
-    `;
-    grid.appendChild(card);
+    for (const offer of offers) {
+      const isFree = offer.currency === 'free';
+      const claimed = isFree && profile.dailyFreebieClaimed;
+      const card = document.createElement('div');
+      card.className = `shop-card ${isFree ? 'free-card' : ''}`;
+      const priceLabel = isFree
+        ? claimed
+          ? 'CLAIMED ✓'
+          : 'FREE!'
+        : offer.currency === 'coins'
+        ? `${offer.cost} 🪙`
+        : `${offer.cost} 💎`;
+
+      card.innerHTML = `
+        <span class="shop-tag">${offer.tag}</span>
+        <div class="shop-icon">${offer.icon}</div>
+        <div class="shop-title">${offer.title}</div>
+        <div class="shop-sub">${offer.subtitle}</div>
+        <button class="card-btn ${claimed ? 'btn-selected' : isFree ? 'btn-selected' : 'btn-upgrade'}" data-buy-offer="${offer.id}" ${
+        claimed ? 'disabled' : ''
+      }>${priceLabel}</button>
+      `;
+      row.appendChild(card);
+    }
+    container.appendChild(wrap);
   }
 
-  grid.querySelectorAll('[data-buy-offer]').forEach((btn) => {
+  // 3D Brawler Skins Section!
+  const skinWrap = document.createElement('div');
+  skinWrap.innerHTML = `<div class="shop-section-banner">🧥 3D BRAWLER SKINS</div><div class="shop-section-row"></div>`;
+  const skinRow = skinWrap.querySelector('.shop-section-row');
+  const owned = new Set(profile.ownedSkins || []);
+
+  for (const skin of BRAWLER_SKINS.slice(0, 6)) {
+    const isOwned = owned.has(skin.id);
+    const isEquipped = profile.equippedSkins?.[skin.brawlerId] === skin.id;
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.style.borderColor = skin.rarityColor;
+    const priceTxt = isEquipped
+      ? 'EQUIPPED ✓'
+      : isOwned
+      ? 'EQUIP'
+      : skin.currency === 'gems'
+      ? `${skin.cost} 💎`
+      : `${skin.cost} 🪙`;
+
+    card.innerHTML = `
+      <span class="shop-tag" style="background:${skin.rarityColor};color:#111">3D SKIN</span>
+      <div class="shop-icon">🧥</div>
+      <div class="shop-title">${skin.name}</div>
+      <div class="shop-sub">3D Model Restyle for ${skin.brawlerId.replace('_', ' ').toUpperCase()}</div>
+      <button class="card-btn ${isEquipped ? 'btn-selected' : isOwned ? 'btn-select' : 'btn-upgrade'}" data-shop-skin="${skin.id}">${priceTxt}</button>
+    `;
+    skinRow.appendChild(card);
+  }
+  container.appendChild(skinWrap);
+
+  container.querySelectorAll('[data-buy-offer]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const res = buyShopOffer(profile, btn.dataset.buyOffer);
       if (res.ok) {
@@ -191,48 +234,193 @@ function renderShopModal() {
       }
     });
   });
+
+  container.querySelectorAll('[data-shop-skin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const skinId = btn.dataset.shopSkin;
+      const skin = BRAWLER_SKINS.find((s) => s.id === skinId);
+      if (!skin) return;
+      if ((profile.ownedSkins || []).includes(skinId)) {
+        equipSkin(profile, skin.brawlerId, skinId);
+        sound.playClick();
+      } else {
+        const res = buySkin(profile, skinId);
+        if (!res.ok) {
+          sound.playHit();
+          return;
+        }
+        sound.playVictory();
+      }
+      saveProfile(profile);
+      updateLobbyUI();
+      renderShopModal();
+    });
+  });
 }
 
-// ===== BRAWL PASS MODAL =====
+// ===== AUTHENTIC HORIZONTAL DUAL-TRACK BRAWL PASS =====
 function renderPassModal() {
-  const list = el('pass-list');
-  list.innerHTML = '';
+  const grid = el('pass-list');
+  grid.innerHTML = '';
   const xp = profile.brawlPassXp || 0;
   el('pass-modal-xp').textContent = `XP ${xp}`;
-  const claimedSet = new Set(profile.claimedPassTiers || []);
 
-  for (const t of BRAWL_PASS_TIERS) {
-    const claimed = claimedSet.has(t.tier);
-    const unlocked = xp >= t.xpReq;
-    const item = document.createElement('div');
-    item.className = `road-item ${claimed ? 'claimed' : unlocked ? 'claimable' : ''}`;
-    item.innerHTML = `
-      <div class="road-left">
-        <span class="road-trophy-req">TIER ${t.tier}</span>
-        <span class="road-reward-label">${t.icon} ${t.label} <small style="opacity:0.7">(${t.xpReq} XP)</small></span>
-      </div>
-      <div>
-        ${
-          claimed
-            ? '<span class="stat-pill">CLAIMED ✓</span>'
-            : unlocked
-            ? `<button class="card-btn btn-selected" data-claim-pass="${t.tier}">CLAIM!</button>`
-            : '<span class="stat-pill" style="opacity:0.6">LOCKED</span>'
-        }
-      </div>
-    `;
-    list.appendChild(item);
+  const premBtn = el('buy-pass-premium-btn');
+  if (profile.brawlPassPremium) {
+    premBtn.textContent = 'BRAWL PASS ACTIVE ✓';
+    premBtn.classList.add('active-pass');
+  } else {
+    premBtn.textContent = 'UNLOCK PASS (50 💎)';
+    premBtn.classList.remove('active-pass');
   }
 
-  list.querySelectorAll('[data-claim-pass]').forEach((btn) => {
+  // Left Track Row Labels (BRAWL PASS gold top / FREE PASS blue bottom)
+  const labelCol = document.createElement('div');
+  labelCol.className = 'bp-labels-col';
+  labelCol.innerHTML = `
+    <div class="bp-row-tag bp-tag-gold"><span>👑</span><span>BRAWL PASS</span></div>
+    <div class="bp-tier-spacer">TIERS →</div>
+    <div class="bp-row-tag bp-tag-free"><span>🎫</span><span>FREE PASS</span></div>
+  `;
+  grid.appendChild(labelCol);
+
+  const freeClaimed = new Set(profile.claimedPassTiers || []);
+  const premClaimed = new Set(profile.claimedPremiumPassTiers || []);
+
+  for (const t of BRAWL_PASS_TIERS) {
+    const reached = xp >= t.xpReq;
+    const isFreeClaimed = freeClaimed.has(t.tier);
+    const isPremClaimed = premClaimed.has(t.tier);
+
+    const col = document.createElement('div');
+    col.className = 'bp-col';
+
+    const premBtnHtml = isPremClaimed
+      ? '<span class="stat-pill">CLAIMED ✓</span>'
+      : reached && profile.brawlPassPremium
+      ? `<button class="card-btn btn-selected" data-claim-pass="${t.tier}" data-track="premium">CLAIM!</button>`
+      : !profile.brawlPassPremium
+      ? '<span class="stat-pill" style="opacity:0.75">🔒 PASS</span>'
+      : '<span class="stat-pill" style="opacity:0.65">LOCKED</span>';
+
+    const freeBtnHtml = isFreeClaimed
+      ? '<span class="stat-pill">CLAIMED ✓</span>'
+      : reached
+      ? `<button class="card-btn btn-selected" data-claim-pass="${t.tier}" data-track="free">CLAIM!</button>`
+      : '<span class="stat-pill" style="opacity:0.65">LOCKED</span>';
+
+    col.innerHTML = `
+      <div class="bp-card bp-card-gold ${!profile.brawlPassPremium ? 'locked-pass' : ''} ${isPremClaimed ? 'claimed' : ''}">
+        <div class="bp-card-icon">${t.premium.icon}</div>
+        <div class="bp-card-label">${t.premium.label}</div>
+        ${premBtnHtml}
+      </div>
+
+      <div class="bp-tier-pill ${reached ? 'reached' : ''}">
+        <span>TIER ${t.tier}</span>
+        <small>${t.xpReq} XP</small>
+      </div>
+
+      <div class="bp-card bp-card-free ${isFreeClaimed ? 'claimed' : ''}">
+        <div class="bp-card-icon">${t.free.icon}</div>
+        <div class="bp-card-label">${t.free.label}</div>
+        ${freeBtnHtml}
+      </div>
+    `;
+    grid.appendChild(col);
+  }
+
+  grid.querySelectorAll('[data-claim-pass]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = claimBrawlPassTier(profile, Number(btn.dataset.claimPass));
+      const res = claimBrawlPassTier(profile, Number(btn.dataset.claimPass), btn.dataset.track || 'free');
       if (res.ok) {
         sound.playVictory();
         saveProfile(profile);
         updateLobbyUI();
         renderPassModal();
+      } else {
+        sound.playHit();
       }
+    });
+  });
+}
+
+// ===== COAT HANGER 3D SKINS WARDROBE =====
+function renderSkinsModal() {
+  const brawler = getBrawlerById(profile.selectedBrawlerId);
+  el('skins-modal-title').textContent = `🧥 ${brawler.name} SKINS`;
+  const grid = el('skins-grid');
+  grid.innerHTML = '';
+
+  const equippedId = profile.equippedSkins?.[brawler.id] || null;
+  const owned = new Set(profile.ownedSkins || []);
+
+  // Classic Default Skin card
+  const defCard = document.createElement('div');
+  defCard.className = `shop-card ${!equippedId ? 'free-card' : ''}`;
+  defCard.innerHTML = `
+    <span class="shop-tag">DEFAULT</span>
+    <div class="shop-icon">⭐</div>
+    <div class="shop-title">CLASSIC ${brawler.name}</div>
+    <div class="shop-sub">Original Brawl Stars 3D Look</div>
+    <button class="card-btn ${!equippedId ? 'btn-selected' : 'btn-select'}" data-equip-default="${brawler.id}">
+      ${!equippedId ? 'EQUIPPED ✓' : 'EQUIP'}
+    </button>
+  `;
+  grid.appendChild(defCard);
+
+  for (const skin of getSkinsForBrawler(brawler.id)) {
+    const isOwned = owned.has(skin.id);
+    const isEq = equippedId === skin.id;
+    const card = document.createElement('div');
+    card.className = `shop-card ${isEq ? 'free-card' : ''}`;
+    card.style.borderColor = skin.rarityColor;
+    const label = isEq
+      ? 'EQUIPPED ✓'
+      : isOwned
+      ? 'EQUIP'
+      : skin.currency === 'gems'
+      ? `BUY ${skin.cost} 💎`
+      : `BUY ${skin.cost} 🪙`;
+
+    card.innerHTML = `
+      <span class="shop-tag" style="background:${skin.rarityColor};color:#111">3D SKIN</span>
+      <div class="shop-icon">🧥</div>
+      <div class="shop-title">${skin.name}</div>
+      <div class="shop-sub">Live 3D Lobby &amp; Arena Model</div>
+      <button class="card-btn ${isEq ? 'btn-selected' : isOwned ? 'btn-select' : 'btn-upgrade'}" data-wardrobe-skin="${skin.id}">
+        ${label}
+      </button>
+    `;
+    grid.appendChild(card);
+  }
+
+  grid.querySelectorAll('[data-equip-default]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      equipSkin(profile, btn.dataset.equipDefault, null);
+      sound.playClick();
+      saveProfile(profile);
+      renderSkinsModal();
+    });
+  });
+
+  grid.querySelectorAll('[data-wardrobe-skin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sid = btn.dataset.wardrobeSkin;
+      if (owned.has(sid)) {
+        equipSkin(profile, brawler.id, sid);
+        sound.playClick();
+      } else {
+        const res = buySkin(profile, sid);
+        if (!res.ok) {
+          sound.playHit();
+          return;
+        }
+        sound.playVictory();
+      }
+      saveProfile(profile);
+      updateLobbyUI();
+      renderSkinsModal();
     });
   });
 }
@@ -409,36 +597,50 @@ function renderModesModal() {
   }
 }
 
+// ===== AUTHENTIC HORIZONTAL TROPHY ROAD =====
 function renderRoadModal() {
-  const list = el('road-list');
-  list.innerHTML = '';
+  const track = el('road-list');
+  track.innerHTML = '';
   el('road-trophies-count').textContent = profile.trophies;
   const claimedSet = new Set(profile.claimedRoadIds || []);
 
+  let currentLeague = TROPHY_ROAD[0].league;
+  for (const m of TROPHY_ROAD) {
+    if (profile.trophies >= m.trophies) currentLeague = m.league;
+  }
+  el('tr-league-tag').textContent = `${currentLeague} ARENA`;
+
+  let prevReq = 0;
   for (const m of TROPHY_ROAD) {
     const claimed = claimedSet.has(m.id);
     const unlocked = profile.trophies >= m.trophies;
-    const item = document.createElement('div');
-    item.className = `road-item ${claimed ? 'claimed' : unlocked ? 'claimable' : ''}`;
-    item.innerHTML = `
-      <div class="road-left">
-        <span class="road-trophy-req">🏆 ${m.trophies}</span>
-        <span class="road-reward-label">${m.icon} ${m.label}</span>
-      </div>
-      <div>
+    const fillPct = Math.max(0, Math.min(100, ((profile.trophies - prevReq) / Math.max(1, m.trophies - prevReq)) * 100));
+    prevReq = m.trophies;
+
+    const node = document.createElement('div');
+    node.className = 'tr-node';
+    node.innerHTML = `
+      <span class="tr-league-badge">${m.league}</span>
+      <div class="tr-card ${claimed ? 'claimed' : unlocked ? 'claimable' : ''}">
+        <div class="tr-card-icon">${m.icon}</div>
+        <div class="tr-card-label">${m.label}</div>
         ${
           claimed
             ? '<span class="stat-pill">CLAIMED ✓</span>'
             : unlocked
             ? `<button class="card-btn btn-selected" data-claim-road="${m.id}">CLAIM!</button>`
-            : '<span class="stat-pill" style="opacity:0.6">LOCKED</span>'
+            : '<span class="stat-pill" style="opacity:0.65">LOCKED</span>'
         }
       </div>
+      <div class="tr-rail-segment">
+        <div class="tr-rail-fill" style="width:${fillPct}%"></div>
+        <span class="tr-flag ${unlocked ? 'reached' : ''}">🏆 ${m.trophies}</span>
+      </div>
     `;
-    list.appendChild(item);
+    track.appendChild(node);
   }
 
-  list.querySelectorAll('[data-claim-road]').forEach((btn) => {
+  track.querySelectorAll('[data-claim-road]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const res = claimTrophyRoadReward(profile, btn.dataset.claimRoad);
       if (res.ok) {
@@ -555,13 +757,40 @@ function closeModal(id) {
   el(id).classList.add('hidden');
 }
 
-// ===== MATCH LIFECYCLE =====
-function startMatch() {
+// ===== MATCH LIFECYCLE & AUTHENTIC MATCHMAKING =====
+let matchmakingTimer = null;
+
+function queueMatch() {
   sound.playClick();
+  const mode = getModeById(profile.selectedModeId);
+  const total = mode.isSolo ? 10 : 6;
+  el('mm-mode-name').textContent = `${mode.icon} ${mode.name}`;
+  el('mm-status').textContent = `SEARCHING... 1 / ${total}`;
+  openModal('matchmaking-modal');
+
+  if (matchmakingTimer) clearTimeout(matchmakingTimer);
+  setTimeout(() => {
+    if (!el('matchmaking-modal').classList.contains('hidden')) {
+      el('mm-status').textContent = `PLAYERS FOUND: ${total} / ${total}`;
+    }
+  }, 240);
+  matchmakingTimer = setTimeout(() => {
+    closeModal('matchmaking-modal');
+    startMatch();
+  }, 620);
+}
+
+function startMatch() {
+  if (matchmakingTimer) {
+    clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+  }
+  closeModal('matchmaking-modal');
   if (renderer && typeof renderer.dispose === 'function') {
     renderer.dispose();
   }
   const bState = profile.brawlers[profile.selectedBrawlerId];
+  const equippedSkinId = profile.equippedSkins?.[profile.selectedBrawlerId] || null;
   engine = new GameEngine({
     modeId: profile.selectedModeId,
     playerBrawlerId: profile.selectedBrawlerId,
@@ -570,7 +799,7 @@ function startMatch() {
     withIntro: true,
   });
   try {
-    renderer = new GameRenderer3D(gameCanvas, hudOverlayCanvas);
+    renderer = new GameRenderer3D(gameCanvas, hudOverlayCanvas, { playerSkinId: equippedSkinId });
   } catch {
     renderer = new GameRenderer(gameCanvas);
   }
@@ -837,9 +1066,24 @@ function loop(timestamp) {
     const evs = engine.consumeEvents();
     sound.handleEngineEvents(evs);
     for (const ev of evs) {
-      if (ev.type === 'super' && ev.isPlayer) renderer.triggerShake(10);
-      if (ev.type === 'hypercharge' && ev.isPlayer) renderer.triggerShake(11);
-      if (ev.type === 'explosion' && ev.isPlayer) renderer.triggerShake(9);
+      if (ev.type === 'super' && ev.isPlayer) {
+        renderer.triggerShake(10);
+        if (typeof renderer.spawnShockwave === 'function') {
+          renderer.spawnShockwave(engine.player.x, engine.player.y, 0xffdd00, 2.4);
+        }
+      }
+      if (ev.type === 'hypercharge' && ev.isPlayer) {
+        renderer.triggerShake(11);
+        if (typeof renderer.spawnShockwave === 'function') {
+          renderer.spawnShockwave(engine.player.x, engine.player.y, 0xe056fd, 3.0);
+        }
+      }
+      if (ev.type === 'explosion' && ev.isPlayer) {
+        renderer.triggerShake(9);
+        if (typeof renderer.spawnShockwave === 'function') {
+          renderer.spawnShockwave(engine.player.x, engine.player.y, 0xff9f43, 2.2);
+        }
+      }
       if (ev.type === 'kill' && ev.isPlayerVictim) renderer.triggerShake(12);
     }
 
@@ -859,8 +1103,9 @@ function loop(timestamp) {
   } else {
     lobbyAnimTime += dt;
     const selected = getBrawlerById(profile.selectedBrawlerId);
+    const eqSkin = profile.equippedSkins?.[selected.id] || null;
     if (lobbyShowcase3D.available) {
-      lobbyShowcase3D.render(selected.id, lobbyAnimTime);
+      lobbyShowcase3D.render(selected.id, lobbyAnimTime, eqSkin);
     } else {
       drawLobbyShowcase(lobbyShowcaseCanvas, selected, lobbyAnimTime);
     }
@@ -870,10 +1115,37 @@ function loop(timestamp) {
 }
 
 // ===== EVENT LISTENERS =====
-el('play-btn').addEventListener('click', startMatch);
+el('play-btn').addEventListener('click', queueMatch);
 el('play-again-btn').addEventListener('click', startMatch);
 el('back-lobby-btn').addEventListener('click', exitToLobby);
 el('quit-match-btn').addEventListener('click', exitToLobby);
+
+el('mm-cancel-btn').addEventListener('click', () => {
+  if (matchmakingTimer) {
+    clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+  }
+  sound.playClick();
+  closeModal('matchmaking-modal');
+});
+
+el('open-skins-btn').addEventListener('click', () => {
+  sound.playClick();
+  renderSkinsModal();
+  openModal('skins-modal');
+});
+
+el('buy-pass-premium-btn').addEventListener('click', () => {
+  const res = activateBrawlPassPremium(profile);
+  if (res.ok) {
+    sound.playVictory();
+    saveProfile(profile);
+    updateLobbyUI();
+    renderPassModal();
+  } else {
+    sound.playHit();
+  }
+});
 
 el('open-shop-btn').addEventListener('click', () => {
   sound.playClick();
