@@ -13,7 +13,7 @@
     />
     <meta
       name="description"
-      content="Temu Stars — Authentic 3D Brawl Stars web arena with 12 Brawlers, 6 Game Modes, Gadgets, Star Powers, Hypercharge, Trophy Road, and 4-Tap Starr Drops!"
+      content="Temu Stars — Authentic 3D Brawl Stars web arena with 12 Brawlers, 6 Game Modes, Shop, Brawl Pass, Quests, Trophy Road, and 4-Tap Starr Drops!"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,130 +24,170 @@
   </head>
   <body>
     <div id="app">
-      <!-- LOBBY SCREEN -->
+      <!-- LOBBY SCREEN (1:1 Real Brawl Stars Layout) -->
       <section id="lobby-screen" class="screen active">
         <div class="lobby-bg-stripes"></div>
 
-        <!-- Top Bar -->
-        <header class="lobby-topbar">
-          <div class="profile-group">
-            <div class="profile-chip" id="profile-chip" title="Click to rename">
-              <div class="profile-avatar" id="profile-avatar">⭐</div>
-              <div class="profile-meta">
-                <span class="profile-name" id="player-name">BRAWLER</span>
-                <span class="profile-trophies">🏆 <strong id="total-trophies">0</strong></span>
+        <!-- TOP BAR -->
+        <header class="bs-topbar">
+          <div class="bs-top-left">
+            <!-- Profile Chip with XP Level Hex -->
+            <button class="bs-profile-box" id="profile-chip" title="Click to rename">
+              <span class="bs-xp-hex" id="player-xp-level">1</span>
+              <span class="bs-avatar">⭐</span>
+              <span class="bs-player-name" id="player-name">BRAWLER</span>
+            </button>
+
+            <!-- Trophy Road Progress Box -->
+            <button class="bs-trophy-box" id="open-road-btn" title="Open Trophy Road">
+              <div class="bs-trophy-top">
+                <span class="bs-trophy-icon">🏆</span>
+                <strong id="total-trophies">0</strong>
               </div>
-            </div>
-            <button id="open-road-btn" class="road-pill" title="Open Trophy Road">
-              <span>🏆 ROAD</span>
+              <div class="bs-trophy-bar">
+                <div class="bs-trophy-bar-fill" id="trophy-bar-fill" style="width: 0%"></div>
+              </div>
               <span class="notif-dot hidden" id="road-notif-badge">1</span>
             </button>
-            <div class="version-pill" id="lobby-version-badge" title="Temu Stars Version">v3.0.0</div>
+
+            <!-- Visible Version Pill -->
+            <div class="version-pill" id="lobby-version-badge" title="Temu Stars Version">v3.1.0</div>
           </div>
 
-          <div class="brand-title">
-            <h1>TEMU STARS</h1>
-          </div>
-
-          <div class="resource-bar">
-            <div class="resource-chip pp-chip" title="Power Points">⚡ <span id="pp-count">120</span></div>
-            <div class="resource-chip coins-chip" title="Coins">🪙 <span id="coins-count">300</span></div>
-            <div class="resource-chip gems-chip" title="Gems">💎 <span id="gems-count">30</span></div>
-            <button id="sound-toggle-btn" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+          <div class="bs-top-right">
+            <div class="bs-res-chip pp-chip" title="Power Points">⚡ <span id="pp-count">120</span></div>
+            <div class="bs-res-chip coins-chip" title="Coins">🪙 <span id="coins-count">300</span></div>
+            <div class="bs-res-chip gems-chip" title="Gems">💎 <span id="gems-count">30</span></div>
+            <button id="open-settings-btn" class="bs-menu-btn" aria-label="Menu & Settings" title="Settings & Controls">
+              ☰
+            </button>
           </div>
         </header>
 
-        <!-- Main Lobby Content -->
-        <main class="lobby-main">
-          <!-- Left Menu Rail -->
-          <aside class="lobby-sidebar">
-            <button id="open-brawlers-btn" class="rail-btn rail-blue">
-              <span class="rail-icon">🥊</span>
-              <span class="rail-label">BRAWLERS</span>
-              <span class="rail-sub" id="brawler-count-badge">4/12</span>
+        <!-- MIDDLE 3-COLUMN ARENA STAGE -->
+        <main class="bs-middle">
+          <!-- LEFT RAIL: SHOP, BRAWLERS, STARR DROPS -->
+          <aside class="bs-rail bs-rail-left">
+            <button id="open-shop-btn" class="bs-tile bs-tile-shop">
+              <span class="bs-free-ribbon" id="shop-free-ribbon">FREE</span>
+              <span class="bs-tile-icon">🏪</span>
+              <span class="bs-tile-label">SHOP</span>
             </button>
-            <button id="open-drop-btn" class="rail-btn rail-gold">
-              <span class="rail-icon">⭐</span>
-              <span class="rail-label">STARR DROPS</span>
-              <span class="rail-sub" id="starr-drop-badge">1 FREE!</span>
+
+            <button id="open-brawlers-btn" class="bs-tile bs-tile-dark">
+              <span class="notif-dot hidden" id="brawlers-notif-badge">1</span>
+              <span class="bs-tile-icon">🥊</span>
+              <span class="bs-tile-label">BRAWLERS</span>
             </button>
-            <button id="open-controls-btn" class="rail-btn rail-dark">
-              <span class="rail-icon">🎮</span>
-              <span class="rail-label">CONTROLS</span>
+
+            <button id="open-drop-btn" class="bs-tile bs-tile-starr">
+              <span class="notif-dot hidden" id="starr-notif-badge">1</span>
+              <span class="bs-tile-icon">⭐</span>
+              <span class="bs-tile-label">STARR</span>
             </button>
           </aside>
 
-          <!-- Center 3D Brawler Stage -->
-          <div class="lobby-stage">
-            <div class="brawler-header-badge">
-              <span class="rarity-tag" id="selected-rarity">STARTING BRAWLER</span>
-              <h2 id="selected-brawler-name">SHELLY</h2>
-              <div class="brawler-mini-stats">
-                <span class="stat-pill rank-pill" id="selected-rank">RANK 1</span>
-                <span class="stat-pill power-pill" id="selected-power">⚡ POWER 1</span>
-                <span class="stat-pill trophy-pill" id="selected-brawler-trophies">🏆 0</span>
+          <!-- CENTER 3D BRAWLER STAGE -->
+          <div class="bs-center-stage">
+            <!-- Floating Brawler Trophy + Power Level + Kit Cluster (just like real Brawl Stars!) -->
+            <div class="bs-brawler-overhead">
+              <div class="bs-brawler-rank-pill">
+                <span class="bs-rank-crest" id="selected-rank">R1</span>
+                <span>🏆 <strong id="selected-brawler-trophies">0</strong></span>
+              </div>
+              <div class="bs-power-crest" id="selected-power" title="Power Level">1</div>
+              <div class="bs-kit-cluster" title="Gadget, Star Power & Hypercharge">
+                <span class="bs-kit-dot kit-gadget" id="selected-gadget-dot" title="Gadget">⚡</span>
+                <span class="bs-kit-dot kit-sp" id="selected-sp-dot" title="Star Power">⭐</span>
+                <span class="bs-kit-dot kit-hyper" id="selected-hyper-dot" title="Hypercharge">🔥</span>
               </div>
             </div>
 
-            <canvas id="lobby-showcase-canvas" width="320" height="270" title="Drag to spin 3D Brawler"></canvas>
+            <div class="bs-stage-row">
+              <!-- Left Teammate Invite Pad -->
+              <button class="bs-team-pad" id="invite-pad-left" title="Invite Friend">
+                <span>+</span>
+              </button>
 
-            <div class="brawler-ability-strip">
-              <div class="ability-chip">
-                <span class="ability-tag">ATTACK</span>
-                <strong id="selected-attack-name">Buckshot</strong>
+              <!-- 3D Brawler Showcase Canvas -->
+              <div class="bs-canvas-wrap">
+                <canvas id="lobby-showcase-canvas" width="320" height="270" title="Drag to spin 3D Brawler"></canvas>
+                <div class="bs-brawler-nameplate">
+                  <span class="bs-rarity-dot" id="selected-rarity-dot"></span>
+                  <span id="selected-brawler-name">SHELLY</span>
+                </div>
               </div>
-              <div class="ability-chip super-chip">
-                <span class="ability-tag">SUPER</span>
-                <strong id="selected-super-name">Super Shell</strong>
-              </div>
-              <div class="ability-chip gadget-chip">
-                <span class="ability-tag">GADGET</span>
-                <strong id="selected-gadget-name">Fast Forward</strong>
-              </div>
+
+              <!-- Right Teammate Invite Pad -->
+              <button class="bs-team-pad" id="invite-pad-right" title="Invite Friend">
+                <span>+</span>
+              </button>
             </div>
           </div>
 
-          <!-- Right Panel: Daily Starr Drop Track & Controls -->
-          <aside class="lobby-right-panel">
-            <div class="tips-card">
-              <h3>DAILY STARR DROPS</h3>
-              <div class="daily-track" id="daily-win-track">
-                <span class="daily-step" id="daily-step-1">1 WIN ⭐</span>
-                <span class="daily-step" id="daily-step-4">4 WINS ⭐</span>
-                <span class="daily-step" id="daily-step-8">8 WINS ⭐</span>
-              </div>
-              <div class="daily-wins-label" id="daily-wins-label">Wins today: 0 / 8</div>
-            </div>
-            <div class="tips-card">
-              <h3>CONTROLS</h3>
-              <ul>
-                <li><kbd>WASD</kbd> Walk (anytime!)</li>
-                <li><kbd>Click</kbd> / <kbd>Space</kbd> Shoot</li>
-                <li><kbd>Q</kbd> / <kbd>Right-Click</kbd> Super</li>
-                <li><kbd>F</kbd> Gadget • <kbd>R</kbd> Hyper</li>
-                <li><kbd>1-4</kbd> Emote Pins</li>
-              </ul>
-            </div>
+          <!-- RIGHT RAIL: NEWS, FRIENDS, CLUB, CONTROLS -->
+          <aside class="bs-rail bs-rail-right">
+            <button id="open-news-btn" class="bs-tile bs-tile-dark">
+              <span class="bs-tile-icon">📰</span>
+              <span class="bs-tile-label">NEWS</span>
+            </button>
+            <button id="open-friends-btn" class="bs-tile bs-tile-dark">
+              <span class="bs-tile-icon">😄</span>
+              <span class="bs-tile-label">FRIENDS</span>
+            </button>
+            <button id="open-club-btn" class="bs-tile bs-tile-dark">
+              <span class="bs-tile-icon">🛡️</span>
+              <span class="bs-tile-label">CLUB</span>
+            </button>
+            <button id="open-controls-btn" class="bs-tile bs-tile-dark">
+              <span class="bs-tile-icon">🎮</span>
+              <span class="bs-tile-label">HELP</span>
+            </button>
           </aside>
         </main>
 
-        <!-- Bottom Action Bar -->
-        <footer class="lobby-footer">
-          <div class="footer-left">
-            <span class="footer-version-text" id="footer-version-text">Temu Stars v3.0.0</span>
-          </div>
-
-          <div class="footer-actions">
-            <button id="mode-selector-btn" class="mode-card-btn">
-              <span class="mode-icon" id="mode-icon">💎</span>
-              <div class="mode-info">
-                <span class="mode-title" id="mode-name">GEM GRAB</span>
-                <span class="mode-sub" id="mode-subtitle">3v3 • Hard Rock Mine</span>
+        <!-- BOTTOM BAR (1:1 Real Brawl Stars Bottom Bar) -->
+        <footer class="bs-bottombar">
+          <!-- Bottom Left: BRAWL PASS + QUESTS -->
+          <div class="bs-bottom-left">
+            <button id="open-pass-btn" class="bs-pass-btn">
+              <div class="bs-pass-top">
+                <span class="bs-pass-ticket">🎫</span>
+                <span class="bs-pass-tier" id="pass-tier-badge">0</span>
               </div>
-              <span class="mode-switch-hint">CHANGE ▾</span>
+              <div class="bs-pass-xp-bar">
+                <span class="bs-pass-xp-text" id="pass-xp-text">XP 0/100</span>
+              </div>
             </button>
 
-            <button id="play-btn" class="play-btn">PLAY!</button>
+            <button id="open-quests-btn" class="bs-quests-btn">
+              <span class="bs-quests-icon">📋</span>
+              <span class="bs-quests-label">QUESTS</span>
+            </button>
+          </div>
+
+          <!-- Bottom Right: WIN STREAK + EVENT CARD + PLAY BUTTON -->
+          <div class="bs-bottom-right">
+            <div class="bs-streak-badge" id="win-streak-badge" title="Current Win Streak">
+              <span>🔥</span>
+              <strong id="win-streak-count">0</strong>
+            </div>
+
+            <button id="mode-selector-btn" class="bs-event-card">
+              <span class="bs-event-icon" id="mode-icon">💎</span>
+              <div class="bs-event-info">
+                <span class="bs-event-title" id="mode-name">GEM GRAB</span>
+                <span class="bs-event-sub" id="mode-subtitle">3v3 • Hard Rock Mine</span>
+              </div>
+              <span class="bs-event-info-i">i</span>
+            </button>
+
+            <div class="bs-play-stack">
+              <div class="bs-daily-starr-pill" id="daily-starr-pill" title="Daily Win Starr Drop Progress">
+                ⭐ <span id="daily-wins-short">0/8 WINS</span>
+              </div>
+              <button id="play-btn" class="bs-play-btn">PLAY</button>
+            </div>
           </div>
         </footer>
       </section>
@@ -161,7 +201,7 @@
         <div class="match-hud">
           <div class="hud-top-left">
             <span class="hud-mode-pill" id="hud-mode-pill">💎 GEM GRAB</span>
-            <span class="hud-version-tag" id="hud-version-tag">v3.0.0</span>
+            <span class="hud-version-tag" id="hud-version-tag">v3.1.0</span>
           </div>
 
           <div class="hud-scoreboard" id="hud-scoreboard">
@@ -193,16 +233,15 @@
           </div>
         </div>
 
-        <!-- Full-Height Left Multi-Touch Zone (Walk anywhere on left side!) -->
+        <!-- Full-Height Left Multi-Touch Walk Zone -->
         <div id="touch-move-zone" class="touch-move-area">
           <div class="joystick-base move-base" id="move-joy-base">
             <div class="joystick-knob move-knob" id="move-joy-knob"></div>
           </div>
         </div>
 
-        <!-- Bottom Right Brawl Stars Controls: Twin-Stick Aim/Attack + Super + Gadget + Hypercharge + Pins -->
+        <!-- Bottom Right Brawl Stars Controls -->
         <div class="hud-right-controls">
-          <!-- Emote Pin Picker -->
           <div class="pin-dock">
             <div id="pin-tray" class="pin-tray hidden">
               <button class="pin-choice" data-pin="😄">😄</button>
@@ -214,20 +253,17 @@
           </div>
 
           <div class="hud-action-cluster">
-            <!-- Purple Hypercharge Button (R) -->
             <button id="hud-hyper-btn" class="action-circle-btn hyper-btn" title="Hypercharge (R)">
               <div class="ring-fill hyper-fill" id="hyper-ring-fill"></div>
               <span class="btn-emoji">🔥</span>
               <small id="hyper-pct">0%</small>
             </button>
 
-            <!-- Green Gadget Button (F) -->
             <button id="hud-gadget-btn" class="action-circle-btn gadget-btn" title="Gadget (F)">
               <span class="btn-emoji">⚡</span>
               <small id="gadget-charges">3</small>
             </button>
 
-            <!-- Yellow Super Joystick / Button (Q / Right-Click / Drag to Aim) -->
             <div id="hud-super-btn" class="action-circle-btn super-btn" title="Super (Drag to Aim / Tap Auto / Q)">
               <div class="ring-fill super-ring-fill" id="super-ring-fill"></div>
               <div class="stick-thumb super-thumb" id="super-joy-knob"></div>
@@ -235,7 +271,6 @@
               <small id="super-pct">0%</small>
             </div>
 
-            <!-- Red Attack Twin-Stick Joystick (Drag to Aim while Walking / Tap to Auto-Aim!) -->
             <div id="touch-attack-zone" class="action-circle-btn attack-stick-btn" title="Drag to Aim / Tap Auto-Aim (Space)">
               <div class="stick-thumb attack-thumb" id="attack-joy-knob"></div>
               <span class="btn-emoji">🎯</span>
@@ -245,8 +280,47 @@
         </div>
       </section>
 
-      <!-- MODALS -->
-      <!-- Brawler Selection & Upgrade Modal -->
+      <!-- ===== MODALS ===== -->
+      <!-- SHOP MODAL -->
+      <div id="shop-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2>🏪 SHOP</h2>
+            <div class="modal-resources">
+              <span class="modal-pp">⚡ <span id="shop-pp-count">120</span></span>
+              <span class="modal-coins">🪙 <span id="shop-coins-count">300</span></span>
+              <span style="font-family:var(--font-display);color:#55efc4">💎 <span id="shop-gems-count">30</span></span>
+            </div>
+            <button class="modal-close" data-close="shop-modal">✕</button>
+          </div>
+          <div class="shop-grid" id="shop-grid"></div>
+        </div>
+      </div>
+
+      <!-- BRAWL PASS MODAL -->
+      <div id="pass-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2>🎫 BRAWL PASS</h2>
+            <div class="modal-coins" id="pass-modal-xp">XP 0</div>
+            <button class="modal-close" data-close="pass-modal">✕</button>
+          </div>
+          <div class="road-list" id="pass-list"></div>
+        </div>
+      </div>
+
+      <!-- QUESTS MODAL -->
+      <div id="quests-modal" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <h2>📋 QUESTS</h2>
+            <button class="modal-close" data-close="quests-modal">✕</button>
+          </div>
+          <div class="road-list" id="quests-list"></div>
+        </div>
+      </div>
+
+      <!-- BRAWLERS MODAL -->
       <div id="brawlers-modal" class="modal hidden">
         <div class="modal-card modal-wide">
           <div class="modal-header">
@@ -261,7 +335,7 @@
         </div>
       </div>
 
-      <!-- Mode Selection Modal -->
+      <!-- MODES MODAL -->
       <div id="modes-modal" class="modal hidden">
         <div class="modal-card modal-wide">
           <div class="modal-header">
@@ -272,7 +346,7 @@
         </div>
       </div>
 
-      <!-- Trophy Road Modal -->
+      <!-- TROPHY ROAD MODAL -->
       <div id="road-modal" class="modal hidden">
         <div class="modal-card modal-wide">
           <div class="modal-header">
@@ -284,7 +358,7 @@
         </div>
       </div>
 
-      <!-- Authentic Interactive 4-Tap STARR DROP Screen -->
+      <!-- STARR DROP MODAL -->
       <div id="drop-modal" class="modal hidden">
         <div class="starr-drop-stage" id="starr-drop-stage">
           <div class="starr-sunburst" id="starr-sunburst"></div>
@@ -306,7 +380,6 @@
                 stroke-width="6"
                 stroke-linejoin="round"
               />
-              <!-- Iconic Brawl Stars smiling eyes -->
               <ellipse cx="47" cy="56" rx="5.5" ry="7.5" fill="#111" />
               <ellipse cx="73" cy="56" rx="5.5" ry="7.5" fill="#111" />
               <circle cx="45" cy="53" r="2.2" fill="#fff" />
@@ -336,25 +409,93 @@
         </div>
       </div>
 
-      <!-- Controls Modal -->
-      <div id="controls-modal" class="modal hidden">
+      <!-- NEWS / FRIENDS / CLUB / SETTINGS MODALS -->
+      <div id="news-modal" class="modal hidden">
         <div class="modal-card modal-compact">
           <div class="modal-header">
-            <h2>HOW TO PLAY</h2>
-            <button class="modal-close" data-close="controls-modal">✕</button>
+            <h2>📰 BRAWL NEWS</h2>
+            <button class="modal-close" data-close="news-modal">✕</button>
           </div>
           <div class="controls-body">
-            <p><strong>Walk &amp; Shoot Simultaneously!</strong></p>
-            <p><strong>Desktop:</strong> Move with <kbd>WASD</kbd>/Arrows while aiming &amp; shooting with Mouse Left-Click (or <kbd>Space</kbd> Auto-Aim).</p>
-            <p><strong>Mobile Twin-Stick:</strong> Drag anywhere on the <strong>left side</strong> to walk, and drag the <strong>red 🎯 joystick</strong> on the right to aim &amp; shoot (or tap for Auto-Aim) at the same time!</p>
-            <p><strong>Super:</strong> <kbd>Q</kbd> / Right-Click or drag/tap the <strong>yellow 💀 stick</strong>.</p>
-            <p><strong>Gadget &amp; Hypercharge:</strong> Press <kbd>F</kbd> (green ⚡) and <kbd>R</kbd> (purple 🔥) anytime while walking!</p>
-            <p><strong>Emote Pins:</strong> Press <kbd>1</kbd>–<kbd>4</kbd> or tap 💬 to show pins above your Brawler!</p>
+            <p><strong>⭐ TEMU STARS v3.1.0 UPDATE!</strong></p>
+            <p>• Authentic 1:1 Brawl Stars Main Menu layout with Shop, Brawl Pass, Quests, Friends, and Club!</p>
+            <p>• Realistic Brawl Stars movement speeds calibrated for smooth dodging &amp; aiming!</p>
+            <p>• 12 3D Brawlers, 6 Game Modes, 4-Tap Upgradeable Starr Drops, Gadgets, Star Powers &amp; Hypercharge!</p>
           </div>
         </div>
       </div>
 
-      <!-- End of Match Modal -->
+      <div id="friends-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>😄 FRIENDS ONLINE</h2>
+            <button class="modal-close" data-close="friends-modal">✕</button>
+          </div>
+          <div class="road-list">
+            <div class="road-item claimable">
+              <div class="road-left"><span>🟢</span><strong>Wemmbu</strong></div>
+              <span class="stat-pill">🏆 48,210</span>
+            </div>
+            <div class="road-item">
+              <div class="road-left"><span>🟢</span><strong>Tomar753</strong></div>
+              <span class="stat-pill">🏆 31,450</span>
+            </div>
+            <div class="road-item">
+              <div class="road-left"><span>🟡</span><strong>ProLeon</strong></div>
+              <span class="stat-pill">In Match</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="club-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>🛡️ CLUB</h2>
+            <button class="modal-close" data-close="club-modal">✕</button>
+          </div>
+          <div class="controls-body">
+            <p><strong>Club Name:</strong> <span id="club-name-display">TEMU LEGENDS</span></p>
+            <p><strong>Members:</strong> 28 / 30 • <strong>Club Trophies:</strong> 🏆 842,500</p>
+            <p><strong>Mega Pig:</strong> Active! Win matches to fill the Mega Pig for extra Starr Drops!</p>
+            <button id="rename-club-btn" class="card-btn btn-select" style="width:100%;padding:10px">RENAME CLUB</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="settings-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>☰ SETTINGS</h2>
+            <button class="modal-close" data-close="settings-modal">✕</button>
+          </div>
+          <div class="controls-body">
+            <button id="sound-toggle-btn" class="card-btn btn-selected" style="width:100%;padding:10px;font-size:16px">
+              🔊 SOUND EFFECTS: ON
+            </button>
+            <p><strong>Version:</strong> <span id="settings-version-text">Temu Stars v3.1.0</span></p>
+            <p><strong>Move + Shoot:</strong> Walk with <kbd>WASD</kbd> / Left Stick while aiming &amp; firing with Mouse / Red 🎯 Stick!</p>
+            <p><strong>Abilities:</strong> <kbd>Space</kbd> Auto-Aim • <kbd>Q</kbd> Super • <kbd>F</kbd> Gadget • <kbd>R</kbd> Hypercharge • <kbd>1-4</kbd> Pins</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="controls-modal" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-header">
+            <h2>🎮 HOW TO PLAY</h2>
+            <button class="modal-close" data-close="controls-modal">✕</button>
+          </div>
+          <div class="controls-body">
+            <p><strong>Walk &amp; Shoot Simultaneously!</strong></p>
+            <p><strong>Desktop:</strong> Walk with <kbd>WASD</kbd>/Arrows while aiming &amp; shooting with Mouse Left-Click (or <kbd>Space</kbd> Auto-Aim).</p>
+            <p><strong>Mobile Twin-Stick:</strong> Drag anywhere on the <strong>left side</strong> to walk, and drag the <strong>red 🎯 stick</strong> on the right to aim &amp; shoot (or tap for Auto-Aim) at the same time!</p>
+            <p><strong>Super / Gadget / Hyper:</strong> <kbd>Q</kbd> / yellow 💀 stick • <kbd>F</kbd> green ⚡ • <kbd>R</kbd> purple 🔥 • <kbd>1–4</kbd> Pins 💬</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- END OF MATCH MODAL -->
       <div id="result-modal" class="modal hidden">
         <div class="modal-card modal-compact result-card">
           <div class="result-banner" id="result-banner">VICTORY!</div>

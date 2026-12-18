@@ -998,7 +998,7 @@ export class GameEngine {
         radius: 22,
         hp: bearHp,
         maxHp: bearHp,
-        speed: 195,
+        speed: 148,
         damage: Math.round((cfg.bearDamage || 480) * this.getDamageMultiplier(b)),
         attackCooldown: 0.3,
         hitFlash: 0,

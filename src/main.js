@@ -4,12 +4,21 @@ import { GAME_MODES, getModeById } from './data/maps.js';
 import { GameEngine } from './engine/gameEngine.js';
 import { createStarrDropSession, STARR_DROP_RARITIES, tapStarrDrop } from './engine/starrDrops.js';
 import {
+  BRAWL_PASS_TIERS,
+  buyShopOffer,
+  claimBrawlPassTier,
+  claimQuestReward,
   claimTrophyRoadReward,
+  getBrawlPassProgress,
+  getNextTrophyMilestone,
   getUnclaimedRoadCount,
+  getUpgradeableCount,
   getUpgradeCost,
   loadProfile,
+  QUEST_DEFS,
   recordMatchResult,
   saveProfile,
+  SHOP_OFFERS,
   TROPHY_ROAD,
   unlockBrawler,
   upgradeBrawler,
@@ -45,9 +54,8 @@ let pendingAutoAim = false;
 let pendingAutoSuper = false;
 let pendingGadget = false;
 let pendingHyper = false;
-let pendingManualShot = null; // { angle, dist, isSuper }
+let pendingManualShot = null;
 
-// Independent multi-touch sticks so left thumb walks while right thumb aims/shoots!
 const touchMove = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0 };
 const touchAttack = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
 const touchSuper = { active: false, id: null, originX: 0, originY: 0, dx: 0, dy: 0, maxPull: 0 };
@@ -64,11 +72,11 @@ const lobbyShowcase3D = new LobbyShowcase3D(lobbyShowcaseCanvas);
 
 function renderVersionBadges() {
   el('lobby-version-badge').textContent = DISPLAY_VERSION;
-  el('footer-version-text').textContent = `Temu Stars ${DISPLAY_VERSION}`;
   el('hud-version-tag').textContent = DISPLAY_VERSION;
+  el('settings-version-text').textContent = `Temu Stars ${DISPLAY_VERSION}`;
 }
 
-// ===== LOBBY UI =====
+// ===== 1:1 BRAWL STARS LOBBY UI =====
 function updateLobbyUI() {
   const brawler = getBrawlerById(profile.selectedBrawlerId);
   const bState = profile.brawlers[brawler.id];
@@ -76,54 +84,207 @@ function updateLobbyUI() {
   const mode = getModeById(profile.selectedModeId);
   const rank = getBrawlerRank(bState.trophies);
 
+  // Top bar
   el('player-name').textContent = profile.playerName;
+  el('player-xp-level').textContent = String(profile.xpLevel || 1);
   el('total-trophies').textContent = profile.trophies;
+  const nextMilestone = getNextTrophyMilestone(profile);
+  const pct = Math.min(100, Math.round((profile.trophies / Math.max(1, nextMilestone)) * 100));
+  el('trophy-bar-fill').style.width = `${pct}%`;
+
   el('pp-count').textContent = profile.powerPoints || 0;
   el('coins-count').textContent = profile.coins;
   el('gems-count').textContent = profile.gems;
   el('modal-pp-count').textContent = profile.powerPoints || 0;
   el('modal-coins-count').textContent = profile.coins;
+  el('shop-pp-count').textContent = profile.powerPoints || 0;
+  el('shop-coins-count').textContent = profile.coins;
+  el('shop-gems-count').textContent = profile.gems;
   el('road-trophies-count').textContent = profile.trophies;
-  el('sound-toggle-btn').textContent = profile.soundEnabled ? '🔊' : '🔇';
+  el('club-name-display').textContent = profile.clubName || 'TEMU LEGENDS';
+  el('sound-toggle-btn').textContent = profile.soundEnabled ? '🔊 SOUND EFFECTS: ON' : '🔇 SOUND EFFECTS: OFF';
 
-  const unclaimed = getUnclaimedRoadCount(profile);
-  const notif = el('road-notif-badge');
-  notif.textContent = String(unclaimed);
-  notif.classList.toggle('hidden', unclaimed === 0);
+  // Notifications & badges
+  const unclaimedRoad = getUnclaimedRoadCount(profile);
+  el('road-notif-badge').textContent = String(unclaimedRoad);
+  el('road-notif-badge').classList.toggle('hidden', unclaimedRoad === 0);
 
-  const unlockedCount = Object.values(profile.brawlers).filter((b) => b.unlocked).length;
-  el('brawler-count-badge').textContent = `${unlockedCount}/${BRAWLERS.length}`;
+  el('shop-free-ribbon').classList.toggle('hidden', Boolean(profile.dailyFreebieClaimed));
+
+  const upCount = getUpgradeableCount(profile);
+  el('brawlers-notif-badge').textContent = String(upCount);
+  el('brawlers-notif-badge').classList.toggle('hidden', upCount === 0);
 
   const freeDrops = profile.pendingStarrDrops || 0;
-  el('starr-drop-badge').textContent = freeDrops > 0 ? `${freeDrops} FREE!` : '100 🪙';
+  el('starr-notif-badge').textContent = String(freeDrops);
+  el('starr-notif-badge').classList.toggle('hidden', freeDrops === 0);
 
-  const rarityEl = el('selected-rarity');
-  rarityEl.textContent = rarity.label;
-  rarityEl.style.background = rarity.bg;
-  rarityEl.style.color = '#fff';
-
+  // Center overhead brawler stats (matching real Brawl Stars!)
+  el('selected-rank').textContent = `R${rank}`;
+  el('selected-brawler-trophies').textContent = String(bState.trophies);
+  el('selected-power').textContent = String(bState.powerLevel);
   el('selected-brawler-name').textContent = brawler.name;
-  el('selected-rank').textContent = `RANK ${rank}`;
-  el('selected-power').textContent = `⚡ POWER ${bState.powerLevel}`;
-  el('selected-brawler-trophies').textContent = `🏆 ${bState.trophies}`;
-  el('selected-attack-name').textContent = brawler.attack.name;
-  el('selected-super-name').textContent = brawler.superAbility.name;
-  el('selected-gadget-name').textContent = brawler.gadget ? brawler.gadget.name : '-';
+  el('selected-rarity-dot').style.background = rarity.color;
+  el('selected-gadget-dot').title = `Gadget: ${brawler.gadget.name}`;
+  el('selected-sp-dot').title = `Star Power: ${brawler.starPower.name}`;
+  el('selected-hyper-dot').title = `Hypercharge: ${brawler.hypercharge.name}`;
 
-  // Daily Starr Drop win tracker
-  const dw = profile.dailyWins || 0;
-  el('daily-step-1').classList.toggle('done', dw >= 1);
-  el('daily-step-4').classList.toggle('done', dw >= 4);
-  el('daily-step-8').classList.toggle('done', dw >= 8);
-  el('daily-wins-label').textContent = `Wins toward Starr Drops: ${dw} / 8`;
+  // Bottom bar: Brawl Pass + Win Streak + Mode + Daily Starr Drop Pill
+  const bp = getBrawlPassProgress(profile);
+  el('pass-tier-badge').textContent = String(bp.currentTier);
+  el('pass-xp-text').textContent = `XP ${bp.xp}/${bp.nextReq}`;
 
-  const modeBtn = el('mode-selector-btn');
-  modeBtn.style.background = `linear-gradient(180deg, ${mode.accent}, ${mode.color})`;
+  el('win-streak-count').textContent = String(profile.winStreak || 0);
+  el('daily-wins-short').textContent = `${profile.dailyWins || 0}/8 WINS`;
+
   el('mode-icon').textContent = mode.icon;
   el('mode-name').textContent = mode.name;
   el('mode-subtitle').textContent = mode.subtitle;
 }
 
+// ===== SHOP MODAL =====
+function renderShopModal() {
+  const grid = el('shop-grid');
+  grid.innerHTML = '';
+  el('shop-pp-count').textContent = profile.powerPoints || 0;
+  el('shop-coins-count').textContent = profile.coins;
+  el('shop-gems-count').textContent = profile.gems;
+
+  for (const offer of SHOP_OFFERS) {
+    const isFree = offer.currency === 'free';
+    const claimed = isFree && profile.dailyFreebieClaimed;
+    const card = document.createElement('div');
+    card.className = `shop-card ${isFree ? 'free-card' : ''}`;
+
+    const priceLabel = isFree
+      ? claimed
+        ? 'CLAIMED ✓'
+        : 'FREE!'
+      : offer.currency === 'coins'
+      ? `${offer.cost} 🪙`
+      : `${offer.cost} 💎`;
+
+    card.innerHTML = `
+      <span class="shop-tag">${offer.tag}</span>
+      <div class="shop-icon">${offer.icon}</div>
+      <div class="shop-title">${offer.title}</div>
+      <div class="shop-sub">${offer.subtitle}</div>
+      <button class="card-btn ${claimed ? 'btn-selected' : isFree ? 'btn-selected' : 'btn-upgrade'}" data-buy-offer="${offer.id}" ${
+      claimed ? 'disabled' : ''
+    }>
+        ${priceLabel}
+      </button>
+    `;
+    grid.appendChild(card);
+  }
+
+  grid.querySelectorAll('[data-buy-offer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = buyShopOffer(profile, btn.dataset.buyOffer);
+      if (res.ok) {
+        sound.playVictory();
+        saveProfile(profile);
+        updateLobbyUI();
+        renderShopModal();
+      } else {
+        sound.playHit();
+      }
+    });
+  });
+}
+
+// ===== BRAWL PASS MODAL =====
+function renderPassModal() {
+  const list = el('pass-list');
+  list.innerHTML = '';
+  const xp = profile.brawlPassXp || 0;
+  el('pass-modal-xp').textContent = `XP ${xp}`;
+  const claimedSet = new Set(profile.claimedPassTiers || []);
+
+  for (const t of BRAWL_PASS_TIERS) {
+    const claimed = claimedSet.has(t.tier);
+    const unlocked = xp >= t.xpReq;
+    const item = document.createElement('div');
+    item.className = `road-item ${claimed ? 'claimed' : unlocked ? 'claimable' : ''}`;
+    item.innerHTML = `
+      <div class="road-left">
+        <span class="road-trophy-req">TIER ${t.tier}</span>
+        <span class="road-reward-label">${t.icon} ${t.label} <small style="opacity:0.7">(${t.xpReq} XP)</small></span>
+      </div>
+      <div>
+        ${
+          claimed
+            ? '<span class="stat-pill">CLAIMED ✓</span>'
+            : unlocked
+            ? `<button class="card-btn btn-selected" data-claim-pass="${t.tier}">CLAIM!</button>`
+            : '<span class="stat-pill" style="opacity:0.6">LOCKED</span>'
+        }
+      </div>
+    `;
+    list.appendChild(item);
+  }
+
+  list.querySelectorAll('[data-claim-pass]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = claimBrawlPassTier(profile, Number(btn.dataset.claimPass));
+      if (res.ok) {
+        sound.playVictory();
+        saveProfile(profile);
+        updateLobbyUI();
+        renderPassModal();
+      }
+    });
+  });
+}
+
+// ===== QUESTS MODAL =====
+function renderQuestsModal() {
+  const list = el('quests-list');
+  list.innerHTML = '';
+  const claimedSet = new Set(profile.claimedQuestIds || []);
+
+  for (const q of QUEST_DEFS) {
+    const cur = Math.min(q.target, profile.questProgress?.[q.stat] || 0);
+    const claimed = claimedSet.has(q.id);
+    const ready = cur >= q.target && !claimed;
+
+    const item = document.createElement('div');
+    item.className = `road-item ${claimed ? 'claimed' : ready ? 'claimable' : ''}`;
+    item.innerHTML = `
+      <div class="road-left">
+        <span class="road-trophy-req">${q.icon} +${q.xpReward} XP</span>
+        <div>
+          <div class="road-reward-label">${q.title}</div>
+          <div style="font-size:12px;color:#94d6ff;font-weight:700">${cur} / ${q.target}</div>
+        </div>
+      </div>
+      <div>
+        ${
+          claimed
+            ? '<span class="stat-pill">DONE ✓</span>'
+            : ready
+            ? `<button class="card-btn btn-selected" data-claim-quest="${q.id}">CLAIM!</button>`
+            : '<span class="stat-pill" style="opacity:0.65">IN PROGRESS</span>'
+        }
+      </div>
+    `;
+    list.appendChild(item);
+  }
+
+  list.querySelectorAll('[data-claim-quest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = claimQuestReward(profile, btn.dataset.claimQuest);
+      if (res.ok) {
+        sound.playVictory();
+        saveProfile(profile);
+        updateLobbyUI();
+        renderQuestsModal();
+      }
+    });
+  });
+}
+
+// ===== BRAWLERS MODAL =====
 function renderBrawlersModal() {
   const grid = el('brawlers-grid');
   grid.innerHTML = '';
@@ -307,7 +468,7 @@ function startStarrDropFlow(useFreeFirst = true) {
       openModal('drop-modal');
       el('starr-rarity-title').textContent = 'NEED 100 🪙';
       el('starr-subtitle').textContent = 'WIN MATCHES FOR FREE STARR DROPS!';
-      el('starr-prompt').textContent = 'Earn free Starr Drops on 1, 4 & 8 wins!';
+      el('starr-prompt').textContent = 'Earn free Starr Drops on 1, 4 & 8 wins or from Shop!';
       el('starr-reward-box').classList.add('hidden');
       el('starr-pips').classList.add('hidden');
       el('starr-drop-star-btn').classList.remove('hidden');
@@ -330,17 +491,13 @@ function renderStarrDropUI(justUpgraded = false) {
   stage.style.background = `radial-gradient(circle at 50% 45%, ${tier.color} 0%, ${tier.bg} 72%, #0a0f1c 100%)`;
 
   el('starr-rarity-title').textContent = tier.label;
-  el('starr-rarity-title').style.color = '#fff';
   el('starr-subtitle').textContent = starrSession.free ? 'FREE STARR DROP' : 'STARR DROP';
   el('starr-svg-body').setAttribute('fill', tier.color);
-
-  const upCallout = el('starr-upgrade-callout');
-  upCallout.classList.toggle('hidden', !justUpgraded);
+  el('starr-upgrade-callout').classList.toggle('hidden', !justUpgraded);
 
   const pipsWrap = el('starr-pips');
   pipsWrap.classList.toggle('hidden', starrSession.opened);
-  const pips = pipsWrap.querySelectorAll('.starr-pip');
-  pips.forEach((pip, idx) => {
+  pipsWrap.querySelectorAll('.starr-pip').forEach((pip, idx) => {
     pip.classList.toggle('active', idx < starrSession.tapsLeft);
   });
 
@@ -457,12 +614,15 @@ function exitToLobby() {
 function showMatchResults() {
   if (!engine) return;
   const rewards = engine.getMatchRewards();
+  const p = engine.player;
   const recorded = recordMatchResult(profile, {
     brawlerId: profile.selectedBrawlerId,
     victory: rewards.victory,
     trophyDelta: rewards.trophyDelta,
     coinReward: rewards.coinReward,
     ppReward: rewards.ppReward,
+    kills: p.kills,
+    damageDealt: p.damageDealt,
   });
   saveProfile(profile);
 
@@ -477,14 +637,14 @@ function showMatchResults() {
   el('result-star-player').textContent = `⭐ STAR PLAYER: ${star.name} (${star.kills} KO)`;
 
   const sign = recorded.trophyDelta >= 0 ? '+' : '';
-  el('result-trophies').textContent = `${sign}${recorded.trophyDelta} 🏆`;
+  const streakTxt = recorded.streakBonus > 0 ? ` (🔥+${recorded.streakBonus})` : '';
+  el('result-trophies').textContent = `${sign}${recorded.trophyDelta} 🏆${streakTxt}`;
   el('result-coins').textContent = `+${recorded.coinReward} 🪙`;
   el('result-pp').textContent = `+${recorded.ppReward} ⚡`;
 
   el('result-starr-earned').classList.toggle('hidden', !recorded.earnedStarrDrop);
   el('result-open-starr-btn').classList.toggle('hidden', (profile.pendingStarrDrops || 0) <= 0);
 
-  const p = engine.player;
   el('result-stats').innerHTML = `
     <span>⚔️ KILLS: ${p.kills}</span>
     <span>💀 DEATHS: ${p.deaths}</span>
@@ -497,7 +657,6 @@ function showMatchResults() {
 function updateMatchHUD() {
   if (!engine) return;
 
-  // Intro "BRAWL!" overlay
   const introEl = el('brawl-intro-overlay');
   if (engine.introTimer > 0) {
     introEl.classList.remove('hidden');
@@ -568,20 +727,17 @@ function updateMatchHUD() {
   const kf = el('kill-feed');
   kf.innerHTML = engine.killFeed.map((k) => `<div class="kill-item">${k.killer} 💥 ${k.victim}</div>`).join('');
 
-  // Super button
   const superPct = Math.floor(engine.player.superCharge * 100);
   el('super-ring-fill').style.height = `${superPct}%`;
   el('super-pct').textContent = superPct >= 100 ? 'READY!' : `${superPct}%`;
   el('hud-super-btn').classList.toggle('ready', superPct >= 100);
 
-  // Gadget button
   const gBtn = el('hud-gadget-btn');
   const gCharges = engine.player.gadgetCharges;
   const gCd = engine.player.gadgetCooldown;
   el('gadget-charges').textContent = gCd > 0 ? `${Math.ceil(gCd)}s` : `${gCharges}`;
   gBtn.classList.toggle('disabled', gCharges <= 0 || gCd > 0);
 
-  // Hypercharge button
   const hPct = engine.player.hyperchargeTimer > 0 ? 100 : Math.floor(engine.player.hypercharge * 100);
   el('hyper-ring-fill').style.height = `${hPct}%`;
   el('hyper-pct').textContent =
@@ -599,7 +755,6 @@ function loop(timestamp) {
   lastTimestamp = timestamp;
 
   if (engine && renderer) {
-    // 1. Movement input (Keyboard WASD/Arrows OR Left Multi-Touch Stick — NEVER blocked by shooting!)
     let moveX = 0;
     let moveY = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp')) moveY -= 1;
@@ -611,7 +766,6 @@ function loop(timestamp) {
       moveY = touchMove.dy;
     }
 
-    // 2. Aiming & Firing input (Mouse OR Right Twin-Stick Touch Aim/Super!)
     let aimAngle = engine.player.angle;
     let aimDist = 0;
     let reticleActive = false;
@@ -721,6 +875,12 @@ el('play-again-btn').addEventListener('click', startMatch);
 el('back-lobby-btn').addEventListener('click', exitToLobby);
 el('quit-match-btn').addEventListener('click', exitToLobby);
 
+el('open-shop-btn').addEventListener('click', () => {
+  sound.playClick();
+  renderShopModal();
+  openModal('shop-modal');
+});
+
 el('open-brawlers-btn').addEventListener('click', () => {
   sound.playClick();
   renderBrawlersModal();
@@ -739,9 +899,65 @@ el('open-road-btn').addEventListener('click', () => {
   openModal('road-modal');
 });
 
+el('open-pass-btn').addEventListener('click', () => {
+  sound.playClick();
+  renderPassModal();
+  openModal('pass-modal');
+});
+
+el('open-quests-btn').addEventListener('click', () => {
+  sound.playClick();
+  renderQuestsModal();
+  openModal('quests-modal');
+});
+
 el('open-drop-btn').addEventListener('click', () => {
   sound.playClick();
   startStarrDropFlow(true);
+});
+
+el('open-news-btn').addEventListener('click', () => {
+  sound.playClick();
+  openModal('news-modal');
+});
+
+el('open-friends-btn').addEventListener('click', () => {
+  sound.playClick();
+  openModal('friends-modal');
+});
+
+el('invite-pad-left').addEventListener('click', () => {
+  sound.playClick();
+  openModal('friends-modal');
+});
+
+el('invite-pad-right').addEventListener('click', () => {
+  sound.playClick();
+  openModal('friends-modal');
+});
+
+el('open-club-btn').addEventListener('click', () => {
+  sound.playClick();
+  openModal('club-modal');
+});
+
+el('rename-club-btn').addEventListener('click', () => {
+  const next = window.prompt('Enter your Club Name:', profile.clubName || 'TEMU LEGENDS');
+  if (next && next.trim()) {
+    profile.clubName = next.trim().slice(0, 18).toUpperCase();
+    saveProfile(profile);
+    updateLobbyUI();
+  }
+});
+
+el('open-settings-btn').addEventListener('click', () => {
+  sound.playClick();
+  openModal('settings-modal');
+});
+
+el('open-controls-btn').addEventListener('click', () => {
+  sound.playClick();
+  openModal('controls-modal');
 });
 
 el('result-open-starr-btn').addEventListener('click', () => {
@@ -751,11 +967,6 @@ el('result-open-starr-btn').addEventListener('click', () => {
 
 el('starr-drop-star-btn').addEventListener('click', handleStarrDropTap);
 el('starr-next-btn').addEventListener('click', () => startStarrDropFlow(true));
-
-el('open-controls-btn').addEventListener('click', () => {
-  sound.playClick();
-  openModal('controls-modal');
-});
 
 el('sound-toggle-btn').addEventListener('click', () => {
   profile.soundEnabled = !profile.soundEnabled;
@@ -781,7 +992,7 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
   });
 });
 
-// Keyboard & Mouse Controls (full walk + shoot + super + gadget + hypercharge + pins!)
+// Keyboard & Mouse Controls
 const PIN_KEYS = { Digit1: '😄', Digit2: '👍', Digit3: '😡', Digit4: '🔥' };
 
 window.addEventListener('keydown', (e) => {
@@ -795,25 +1006,15 @@ window.addEventListener('keydown', (e) => {
     if (mouse.moved) mouse.rightDown = true;
     else pendingAutoSuper = true;
   }
-  if (e.code === 'KeyF') {
-    pendingGadget = true;
-  }
-  if (e.code === 'KeyR') {
-    pendingHyper = true;
-  }
-  if (PIN_KEYS[e.code]) {
-    engine.triggerPin(engine.player, PIN_KEYS[e.code]);
-  }
-  if (e.code === 'Escape') {
-    exitToLobby();
-  }
+  if (e.code === 'KeyF') pendingGadget = true;
+  if (e.code === 'KeyR') pendingHyper = true;
+  if (PIN_KEYS[e.code]) engine.triggerPin(engine.player, PIN_KEYS[e.code]);
+  if (e.code === 'Escape') exitToLobby();
 });
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
-  if (e.code === 'KeyQ' || e.code === 'KeyE') {
-    mouse.rightDown = false;
-  }
+  if (e.code === 'KeyQ' || e.code === 'KeyE') mouse.rightDown = false;
 });
 
 gameCanvas.addEventListener('mousemove', (e) => {
@@ -834,7 +1035,6 @@ window.addEventListener('mouseup', (e) => {
 
 gameCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// HUD Buttons (Desktop clicks + Touch)
 el('hud-gadget-btn').addEventListener('click', () => {
   pendingGadget = true;
 });
@@ -851,7 +1051,7 @@ document.querySelectorAll('.pin-choice').forEach((btn) => {
   });
 });
 
-// ===== MULTI-TOUCH TWIN-STICK CONTROLS (WALK + SHOOT AT THE SAME TIME!) =====
+// ===== MULTI-TOUCH TWIN-STICK CONTROLS =====
 const moveZone = el('touch-move-zone');
 const moveBase = el('move-joy-base');
 const moveKnob = el('move-joy-knob');
@@ -865,7 +1065,6 @@ moveZone.addEventListener('touchstart', (e) => {
   touchMove.originX = t.clientX;
   touchMove.originY = t.clientY;
 
-  // Dynamically anchor blue joystick under thumb!
   const zoneRect = moveZone.getBoundingClientRect();
   moveBase.style.left = `${t.clientX - zoneRect.left - 56}px`;
   moveBase.style.top = `${t.clientY - zoneRect.top - 56}px`;
@@ -908,9 +1107,7 @@ function updateMoveStick(touch) {
   moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
 }
 
-// Helper for Right-Side Aim/Attack & Super Twin-Sticks (Drag to Aim, Tap to Auto-Aim!)
 function bindAimStick(element, knobEl, stickState, isSuper) {
-  // Desktop click fallback -> Auto-Aim!
   element.addEventListener('click', () => {
     if (isSuper) pendingAutoSuper = true;
     else pendingAutoAim = true;
@@ -957,11 +1154,9 @@ function bindAimStick(element, knobEl, stickState, isSuper) {
       if (engine) {
         const pullMag = Math.hypot(stickState.dx, stickState.dy);
         if (stickState.maxPull < 14) {
-          // Quick Tap -> Instant Auto-Aim!
           if (isSuper) pendingAutoSuper = true;
           else pendingAutoAim = true;
         } else if (pullMag > 0.2) {
-          // Released while dragged -> Fire along exact aimed vector!
           const cfg = isSuper ? engine.player.def.superAbility : engine.player.def.attack;
           pendingManualShot = {
             angle: Math.atan2(stickState.dy, stickState.dx),

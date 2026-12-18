@@ -17,7 +17,7 @@ export const BRAWLERS = [
     description:
       "Shelly's spread-fire shotgun blasts the other team with buckshot. Her Super destroys cover and keeps opponents at a distance!",
     baseHp: 3800,
-    speed: 245,
+    speed: 176,
     radius: 21,
     reloadTime: 1.45,
     maxAmmo: 3,
@@ -70,7 +70,7 @@ export const BRAWLERS = [
     description:
       'Nita strikes her enemies with a thunderous shockwave. Her Super summons a massive Bear named Bruce to fight by her side!',
     baseHp: 4000,
-    speed: 242,
+    speed: 164,
     radius: 21,
     reloadTime: 1.25,
     maxAmmo: 3,
@@ -117,7 +117,7 @@ export const BRAWLERS = [
     description:
       'Colt fires an accurate burst of bullets from his dual revolvers. His Super shreds cover and extends the bullet barrage!',
     baseHp: 2800,
-    speed: 245,
+    speed: 166,
     radius: 20,
     reloadTime: 1.65,
     maxAmmo: 3,
@@ -170,7 +170,7 @@ export const BRAWLERS = [
     description:
       'El Primo throws a furious flurry of punches at his enemies. His Super is a leaping elbow drop that smashes everything underneath!',
     baseHp: 6000,
-    speed: 265,
+    speed: 178,
     radius: 23,
     reloadTime: 0.85,
     maxAmmo: 3,
@@ -222,7 +222,7 @@ export const BRAWLERS = [
     description:
       'Barley attacks by lobbing a bottle at enemies, doing splash damage. His Super is a huge barrage of burning bottles!',
     baseHp: 2600,
-    speed: 238,
+    speed: 162,
     radius: 20,
     reloadTime: 1.85,
     maxAmmo: 3,
@@ -275,7 +275,7 @@ export const BRAWLERS = [
     description:
       'Poco fires damaging sound waves at enemies. His Super can heal both Poco himself and his teammates!',
     baseHp: 4200,
-    speed: 242,
+    speed: 164,
     radius: 21,
     reloadTime: 1.55,
     maxAmmo: 3,
@@ -325,7 +325,7 @@ export const BRAWLERS = [
     description:
       'Bull deals massive damage up close with his double-barrel shotgun. For his Super, he charges through barriers and knocks back enemies!',
     baseHp: 5600,
-    speed: 258,
+    speed: 178,
     radius: 23,
     reloadTime: 1.55,
     maxAmmo: 3,
@@ -374,7 +374,7 @@ export const BRAWLERS = [
     description:
       "Piper's sniper shots do more damage the farther they travel. Her Super sends her bounding away while dropping grenades!",
     baseHp: 2500,
-    speed: 238,
+    speed: 162,
     radius: 19,
     reloadTime: 2.1,
     maxAmmo: 3,
@@ -424,7 +424,7 @@ export const BRAWLERS = [
     description:
       'Mortis dashes forward with each swing of his shovel. As his Super, he sends a swarm of vampire bats to drain enemy health!',
     baseHp: 3800,
-    speed: 272,
+    speed: 192,
     radius: 20,
     reloadTime: 2.0,
     maxAmmo: 3,
@@ -472,7 +472,7 @@ export const BRAWLERS = [
     description:
       'Spike throws cactus grenades that send needles flying, and a Super that creates a thorny patch that slows and shreds enemies!',
     baseHp: 2700,
-    speed: 240,
+    speed: 164,
     radius: 20,
     reloadTime: 1.85,
     maxAmmo: 3,
@@ -527,7 +527,7 @@ export const BRAWLERS = [
     description:
       'Crow fires a triple threat of poison daggers that damage enemies over time. As his Super, he leaps skyward throwing daggers around himself!',
     baseHp: 2600,
-    speed: 278,
+    speed: 194,
     radius: 19,
     reloadTime: 1.35,
     maxAmmo: 3,
@@ -579,7 +579,7 @@ export const BRAWLERS = [
     description:
       'Leon shoots a quick salvo of spinning blades at his target. His Smoke Bomb Super makes him invisible for 6 seconds!',
     baseHp: 3400,
-    speed: 278,
+    speed: 194,
     radius: 20,
     reloadTime: 1.85,
     maxAmmo: 3,

@@ -22,7 +22,8 @@ describe('Brawler definitions', () => {
 
     for (const b of BRAWLERS) {
       expect(b.baseHp).toBeGreaterThan(1000);
-      expect(b.speed).toBeGreaterThan(150);
+      expect(b.speed).toBeGreaterThanOrEqual(155);
+      expect(b.speed).toBeLessThanOrEqual(205);
       expect(b.maxAmmo).toBe(3);
       expect(RARITIES[b.rarity]).toBeDefined();
       expect(b.attack.name).toBeTruthy();

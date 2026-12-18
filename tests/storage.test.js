@@ -84,3 +84,45 @@ describe('Player progression, Trophy Road, and storage', () => {
     expect(getUnclaimedRoadCount(profile)).toBe(0);
   });
 });
+
+import { buyShopOffer, claimBrawlPassTier, claimQuestReward } from '../src/engine/storage.js';
+
+describe('Shop, Brawl Pass, Quests, and Win Streak', () => {
+  it('claims Daily Freebie once and buys Coin/Gem shop offers', () => {
+    const profile = createDefaultProfile();
+    const startCoins = profile.coins;
+    const startDrops = profile.pendingStarrDrops;
+
+    const free1 = buyShopOffer(profile, 'daily_freebie');
+    expect(free1.ok).toBe(true);
+    expect(profile.coins).toBe(startCoins + 100);
+    expect(profile.pendingStarrDrops).toBe(startDrops + 1);
+
+    const free2 = buyShopOffer(profile, 'daily_freebie');
+    expect(free2.ok).toBe(false);
+
+    const buyPP = buyShopOffer(profile, 'pp_pack');
+    expect(buyPP.ok).toBe(true);
+    expect(profile.powerPoints).toBeGreaterThan(200);
+  });
+
+  it('tracks Win Streak bonus trophies, Brawl Pass XP tiers, and Quest rewards', () => {
+    const profile = createDefaultProfile();
+    recordMatchResult(profile, { brawlerId: 'shelly', victory: true, trophyDelta: 8, coinReward: 95, kills: 3 });
+    const win2 = recordMatchResult(profile, {
+      brawlerId: 'shelly',
+      victory: true,
+      trophyDelta: 8,
+      coinReward: 95,
+      kills: 2,
+    });
+    expect(profile.winStreak).toBe(2);
+    expect(win2.streakBonus).toBe(1);
+    expect(profile.brawlPassXp).toBe(240);
+
+    // Claim Tier 1 Brawl Pass (100 XP) and Win 2 Battles Quest
+    expect(claimBrawlPassTier(profile, 1).ok).toBe(true);
+    expect(claimQuestReward(profile, 'q_wins').ok).toBe(true);
+    expect(profile.brawlPassXp).toBe(490);
+  });
+});
