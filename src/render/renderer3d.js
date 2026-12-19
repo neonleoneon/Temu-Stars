@@ -2,219 +2,23 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../data/maps.js';
 import { isEntityVisibleTo } from '../engine/collision.js';
 import { animateBrawlerModel, buildBearModel, buildBrawlerModel, getOutlineMat, toonMat } from './brawlerModels3d.js';
+import {
+  buildAmbientParticles,
+  buildBorderWallBlock,
+  buildDestructibleObstacle,
+  buildGemMine3D,
+  buildGoalNet3D,
+  buildLushBush,
+  buildOuterEnvironment,
+  buildPowerCubeBox3D,
+  buildSafeModel3D,
+  buildWaterTile,
+  createRichGroundTexture,
+  createSharedArenaAssets,
+  getBiomeConfig,
+} from './mapAssets3d.js';
 
 const S = 1 / TILE_SIZE; // 1 Three.js world unit = 1 map tile (48px)
-
-function createGroundTexture(theme, isBrawlBall) {
-  const size = 256;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-
-  const half = size / 2;
-  ctx.fillStyle = theme.groundA;
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = theme.groundB;
-  if (isBrawlBall) {
-    // Mowed horizontal soccer pitch stripes
-    ctx.fillRect(0, half, size, half);
-  } else {
-    ctx.fillRect(half, 0, half, half);
-    ctx.fillRect(0, half, half, half);
-  }
-
-  // Organic pebbles / grass blades
-  for (let i = 0; i < 42; i++) {
-    const px = ((i * 59) % 240) + 8;
-    const py = ((i * 97) % 240) + 8;
-    ctx.fillStyle = isBrawlBall ? 'rgba(255,255,255,0.08)' : i % 2 === 0 ? 'rgba(110,60,15,0.14)' : 'rgba(255,235,190,0.16)';
-    ctx.beginPath();
-    ctx.arc(px, py, isBrawlBall ? 2.5 : 3 + (i % 3), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Crisp subtle tile seams
-  ctx.strokeStyle = isBrawlBall ? 'rgba(255,255,255,0.06)' : 'rgba(90,50,15,0.14)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(2, 2, half - 4, half - 4);
-  ctx.strokeRect(half + 2, 2, half - 4, half - 4);
-  ctx.strokeRect(2, half + 2, half - 4, half - 4);
-  ctx.strokeRect(half + 2, half + 2, half - 4, half - 4);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createCrateTexture(baseHex, trimHex) {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-
-  // Horizontal planks
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-  ctx.lineWidth = 4;
-  for (let y = 32; y < 128; y += 32) {
-    ctx.beginPath();
-    ctx.moveTo(10, y);
-    ctx.lineTo(118, y);
-    ctx.stroke();
-  }
-
-  // Chunky border frame + comic outline
-  ctx.strokeStyle = trimHex;
-  ctx.lineWidth = 14;
-  ctx.strokeRect(7, 7, 114, 114);
-  ctx.strokeStyle = '#181414';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(2, 2, 124, 124);
-
-  // Corner iron rivets
-  ctx.fillStyle = '#2c2c38';
-  for (const [nx, ny] of [
-    [16, 16],
-    [112, 16],
-    [16, 112],
-    [112, 112],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(nx, ny, 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createStoneTexture(baseHex) {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-
-  // Carved stone bevel & brick joints
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(8, 8, 112, 20);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(8, 100, 112, 20);
-
-  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(0, 64);
-  ctx.lineTo(128, 64);
-  ctx.moveTo(64, 0);
-  ctx.lineTo(64, 64);
-  ctx.moveTo(32, 64);
-  ctx.lineTo(32, 128);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#14141c';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 122, 122);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createWaterTexture(waterHex) {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = waterHex;
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = 'rgba(255,255,255,0.28)';
-  for (let y = 16; y < 128; y += 32) {
-    ctx.beginPath();
-    ctx.roundRect(14 + (y % 48), y, 42, 7, 4);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildGoalNet(widthTiles, team) {
-  const g = new THREE.Group();
-  const postMat = toonMat(0xffffff);
-  const netMat = new THREE.MeshBasicMaterial({
-    color: team === 0 ? 0x70a1ff : 0xff6b81,
-    transparent: true,
-    opacity: 0.35,
-    wireframe: true,
-  });
-
-  const halfW = widthTiles / 2;
-  const h = 1.65;
-  const depth = 1.05;
-
-  // Left & Right posts + Crossbar
-  const postGeo = new THREE.CylinderGeometry(0.11, 0.11, h, 10);
-  const lp = new THREE.Mesh(postGeo, postMat);
-  lp.position.set(-halfW, h / 2, 0);
-  lp.castShadow = true;
-  const rp = new THREE.Mesh(postGeo, postMat);
-  rp.position.set(halfW, h / 2, 0);
-  rp.castShadow = true;
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, widthTiles + 0.18, 10), postMat);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, h, 0);
-  bar.castShadow = true;
-
-  // Netting box
-  const dirZ = team === 0 ? -depth / 2 : depth / 2;
-  const net = new THREE.Mesh(new THREE.BoxGeometry(widthTiles, h, depth, 8, 4, 3), netMat);
-  net.position.set(0, h / 2, dirZ);
-
-  g.add(lp, rp, bar, net);
-  return g;
-}
-
-function buildSafeModel(team) {
-  const g = new THREE.Group();
-  const bodyColor = team === 0 ? 0x2e86de : 0xc0392b;
-  const metalMat = toonMat(0x576574);
-  const goldMat = toonMat(0xffdd00);
-  const teamMat = toonMat(bodyColor);
-
-  const vault = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.38, 1.26), metalMat);
-  vault.position.y = 0.69;
-  vault.castShadow = true;
-  vault.receiveShadow = true;
-  const out = new THREE.Mesh(vault.geometry, getOutlineMat());
-  out.scale.setScalar(1.045);
-  vault.add(out);
-  g.add(vault);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.28, 1.3), teamMat);
-  stripe.position.y = 1.24;
-  g.add(stripe);
-
-  const dial = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.065, 8, 18), goldMat);
-  dial.position.set(0, 0.68, 0.66);
-  g.add(dial);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), goldMat);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.set(0, 0.68, 0.66);
-  g.add(hub);
-
-  return g;
-}
 
 export class GameRenderer3D {
   constructor(canvas, overlayCanvas, { playerSkinId = null } = {}) {
@@ -232,12 +36,14 @@ export class GameRenderer3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x1f355c);
-    this.scene.fog = new THREE.Fog(0x1f355c, 26, 62);
+    this.scene.fog = new THREE.Fog(0x1f355c, 28, 68);
 
-    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 130);
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 140);
     this.camTarget = new THREE.Vector3();
     this.shake = 0;
 
@@ -245,16 +51,17 @@ export class GameRenderer3D {
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.rayHit = new THREE.Vector3();
 
-    // Bright cartoon Brawl Stars sunlit illumination
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x455a8a, 1.18);
-    this.scene.add(hemi);
+    // Bright cartoon Brawl Stars sunlit illumination (tuned per biome in _buildArena)
+    this.hemiLight = new THREE.HemisphereLight(0xffffff, 0x455a8a, 1.18);
+    this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
+    this.sunLight = new THREE.DirectionalLight(0xfff4d6, 1.6);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.bias = -0.0006;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 58;
-    const d = 17;
+    this.sunLight.shadow.camera.far = 64;
+    const d = 19;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -262,7 +69,13 @@ export class GameRenderer3D {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
+    // Subtle colored rim/fill light for crisp 3D depth on walls & arena edges
+    this.rimLight = new THREE.DirectionalLight(0x70a1ff, 0.45);
+    this.rimLight.position.set(-10, 12, -12);
+    this.scene.add(this.rimLight);
+
     this.mapBuilt = false;
+    this.sharedAssets = null;
     this.waterTex = null;
     this.wallMeshes = new Map();
     this.bushMeshes = [];
@@ -276,8 +89,11 @@ export class GameRenderer3D {
     this.puddleMeshes = new Map();
     this.particlePool = [];
     this.shockwaves = [];
+    this.rubbleChunks = [];
     this.ballMesh = null;
-    this.gemMineMesh = null;
+    this.gemMineObj = null;
+    this.outerEnv = null;
+    this.ambientMotes = [];
     this.poisonGroup = null;
     this.aimGroup = new THREE.Group();
     this.scene.add(this.aimGroup);
@@ -298,6 +114,27 @@ export class GameRenderer3D {
     mesh.position.set(worldX * S, 0.1, worldY * S);
     this.scene.add(mesh);
     this.shockwaves.push({ mesh, t: 0, duration: 0.38, maxRadius });
+  }
+
+  _spawnRubbleBurst(tileX, tileZ) {
+    const mat = this.sharedAssets ? this.sharedAssets.mats.stoneCap : toonMat(0xb07d4b);
+    const geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+    for (let i = 0; i < 6; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 2.2 + Math.random() * 2.2;
+      mesh.position.set(tileX, 0.45, tileZ);
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+      this.rubbleChunks.push({
+        mesh,
+        vx: Math.cos(a) * spd,
+        vy: 3.6 + Math.random() * 2.2,
+        vz: Math.sin(a) * spd,
+        t: 0,
+        duration: 0.52,
+      });
+    }
   }
 
   resize() {
@@ -331,73 +168,128 @@ export class GameRenderer3D {
   _buildArena(engine) {
     this.mapBuilt = true;
     const map = engine.map;
+    const modeId = engine.mode.id;
     const theme = engine.mode.theme;
-    const isBrawlBall = engine.mode.id === 'brawl_ball';
+    const isBrawlBall = modeId === 'brawl_ball';
+    const biome = getBiomeConfig(modeId);
 
-    // Outer stadium / desert canyon surround floor (no dark void around map edges!)
+    // Per-mode sky, atmospheric fog, and biome lighting!
+    this.scene.background = new THREE.Color(biome.skyColor);
+    this.scene.fog = new THREE.Fog(biome.fogColor, biome.fogNear, biome.fogFar);
+    this.hemiLight.color.setHex(biome.hemiSky);
+    this.hemiLight.groundColor.setHex(biome.hemiGround);
+    this.hemiLight.intensity = biome.hemiIntensity;
+    this.sunLight.color.setHex(biome.sunColor);
+    this.sunLight.intensity = biome.sunIntensity;
+    this.rimLight.color.setHex(biome.rimColor);
+    this.rimLight.intensity = biome.rimIntensity;
+
+    // Shared high-detail materials & geometries for this arena
+    this.sharedAssets = createSharedArenaAssets(theme, modeId);
+    this.waterTex = this.sharedAssets.waterTex;
+
+    // Outer stadium / desert canyon surround floor
     const surroundMat = new THREE.MeshStandardMaterial({
-      color: isBrawlBall ? 0x2a6939 : 0x8f5b34,
-      roughness: 1.0,
+      color: biome.surroundColor,
+      roughness: 0.98,
     });
-    const surround = new THREE.Mesh(new THREE.PlaneGeometry(map.cols + 30, map.rows + 30), surroundMat);
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(map.cols + 44, map.rows + 44), surroundMat);
     surround.rotation.x = -Math.PI / 2;
-    surround.position.set(map.cols / 2, -0.06, map.rows / 2);
+    surround.position.set(map.cols / 2, -0.08, map.rows / 2);
+    surround.receiveShadow = true;
     this.scene.add(surround);
 
-    // Main Arena Floor with rich procedural texture
-    const tex = createGroundTexture(theme, isBrawlBall);
-    tex.repeat.set(map.cols / 2, map.rows / 2);
-    const floorMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.0 });
+    // Main Arena Floor with rich 512x512 hand-painted procedural texture
+    const tex = createRichGroundTexture(theme, modeId);
+    if (tex) tex.repeat.set(map.cols / 2, map.rows / 2);
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      color: tex ? 0xffffff : theme.groundA,
+      roughness: 0.88,
+      metalness: 0.0,
+    });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.cols, map.rows), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(map.cols / 2, 0, map.rows / 2);
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    if (isBrawlBall) {
-      const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 });
-      const midLine = new THREE.Mesh(new THREE.PlaneGeometry(map.cols - 2, 0.12), lineMat);
-      midLine.rotation.x = -Math.PI / 2;
-      midLine.position.set(map.cols / 2, 0.02, map.rows / 2);
-      this.scene.add(midLine);
+    // Subtle glowing team spawn pads on the ground (just like Brawl Stars!)
+    if (!engine.mode.isSolo) {
+      const bluePadMat = new THREE.MeshBasicMaterial({
+        color: 0x45aaf2,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+      });
+      const redPadMat = new THREE.MeshBasicMaterial({
+        color: 0xff4757,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+      });
+      const padGeo = new THREE.RingGeometry(0.28, 0.44, 20);
+      for (const sp of map.blueSpawns) {
+        const pad = new THREE.Mesh(padGeo, bluePadMat);
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(sp.x * S, 0.018, sp.y * S);
+        this.scene.add(pad);
+      }
+      for (const sp of map.redSpawns) {
+        const pad = new THREE.Mesh(padGeo, redPadMat);
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(sp.x * S, 0.018, sp.y * S);
+        this.scene.add(pad);
+      }
+    }
 
-      const circle = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.56, 36), lineMat);
+    if (isBrawlBall) {
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+      const addLine = (w, h, x, z) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lineMat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, 0.022, z);
+        this.scene.add(m);
+      };
+
+      // Midfield line, center circle & kickoff spot
+      addLine(map.cols - 2.2, 0.14, map.cols / 2, map.rows / 2);
+      const circle = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.7, 40), lineMat);
       circle.rotation.x = -Math.PI / 2;
-      circle.position.set(map.cols / 2, 0.02, map.rows / 2);
+      circle.position.set(map.cols / 2, 0.022, map.rows / 2);
       this.scene.add(circle);
+      const spot = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18), lineMat);
+      spot.rotation.x = -Math.PI / 2;
+      spot.position.set(map.cols / 2, 0.024, map.rows / 2);
+      this.scene.add(spot);
+
+      // Outer sideline touchlines
+      addLine(0.12, map.rows - 2.2, 1.1, map.rows / 2);
+      addLine(0.12, map.rows - 2.2, map.cols - 1.1, map.rows / 2);
+
+      // Top & Bottom Penalty Boxes
+      const boxW = 9.2;
+      const boxD = 3.2;
+      addLine(boxW, 0.12, map.cols / 2, 1.1 + boxD);
+      addLine(0.12, boxD, map.cols / 2 - boxW / 2, 1.1 + boxD / 2);
+      addLine(0.12, boxD, map.cols / 2 + boxW / 2, 1.1 + boxD / 2);
+
+      addLine(boxW, 0.12, map.cols / 2, map.rows - 1.1 - boxD);
+      addLine(0.12, boxD, map.cols / 2 - boxW / 2, map.rows - 1.1 - boxD / 2);
+      addLine(0.12, boxD, map.cols / 2 + boxW / 2, map.rows - 1.1 - boxD / 2);
 
       // Authentic 3D Brawl Ball Goal Nets!
-      const blueNet = buildGoalNet(7, 0);
+      const blueNet = buildGoalNet3D(7, 0);
       blueNet.position.set(map.cols / 2, 0, 1.0);
       this.scene.add(blueNet);
 
-      const redNet = buildGoalNet(7, 1);
+      const redNet = buildGoalNet3D(7, 1);
       redNet.position.set(map.cols / 2, 0, map.rows - 1.0);
       this.scene.add(redNet);
     }
 
-    // Procedural textured Brick, Crate, Border, and Water materials
-    const crateTex = createCrateTexture('#c89250', '#8f5d2b');
-    const stoneTex = createStoneTexture(theme.wallTop);
-    const borderTex = createStoneTexture('#526375');
-    this.waterTex = createWaterTexture(theme.water);
-
-    const crateMat = new THREE.MeshToonMaterial({ map: crateTex });
-    const stoneMat = new THREE.MeshToonMaterial({ map: stoneTex });
-    const borderMat = new THREE.MeshToonMaterial({ map: borderTex });
-    const waterMat = new THREE.MeshStandardMaterial({
-      map: this.waterTex,
-      roughness: 0.2,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.9,
-    });
     const blueGoalMat = toonMat(0x2e86de);
     const redGoalMat = toonMat(0xee5253);
-
-    const wallGeo = new THREE.BoxGeometry(0.96, 1.06, 0.96);
-    const borderGeo = new THREE.BoxGeometry(0.98, 1.28, 0.98);
-    const waterGeo = new THREE.PlaneGeometry(1, 1);
 
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
@@ -406,101 +298,51 @@ export class GameRenderer3D {
         const wz = r + 0.5;
 
         if (ch === 'X') {
-          const m = new THREE.Mesh(borderGeo, borderMat);
-          m.position.set(wx, 0.64, wz);
-          m.castShadow = true;
-          m.receiveShadow = true;
-          this.scene.add(m);
+          const border = buildBorderWallBlock(modeId, r, c, this.sharedAssets);
+          border.position.set(wx, 0, wz);
+          this.scene.add(border);
         } else if (ch === '#') {
-          const g = new THREE.Group();
-          const useCrate = (r + c) % 2 === 0;
-          const base = new THREE.Mesh(wallGeo, useCrate ? crateMat : stoneMat);
-          base.position.y = 0.53;
-          base.castShadow = true;
-          base.receiveShadow = true;
-          g.add(base);
-
-          g.position.set(wx, 0, wz);
-          this.scene.add(g);
-          this.wallMeshes.set(`${r},${c}`, g);
+          const obs = buildDestructibleObstacle(modeId, r, c, this.sharedAssets);
+          obs.position.set(wx, 0, wz);
+          this.scene.add(obs);
+          this.wallMeshes.set(`${r},${c}`, obs);
         } else if (ch === 'B') {
-          const bMat = toonMat(theme.bush, { transparent: true, opacity: 0.96 });
-          const hiMat = toonMat(theme.bushLight || theme.bush, { transparent: true, opacity: 0.96 });
-          const g = new THREE.Group();
-          const offsets = [
-            [-0.2, 0.34, -0.18, 0.35, bMat],
-            [0.2, 0.36, -0.15, 0.37, bMat],
-            [0.0, 0.42, 0.18, 0.39, bMat],
-            [0.0, 0.56, -0.02, 0.28, hiMat],
-          ];
-          for (const [ox, oy, oz, rad, mat] of offsets) {
-            const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), mat);
-            tuft.position.set(ox, oy, oz);
-            tuft.castShadow = true;
-            tuft.receiveShadow = true;
-            g.add(tuft);
-          }
-          g.position.set(wx, 0, wz);
-          this.scene.add(g);
-          this.bushMeshes.push({ r, c, wx, wz, group: g, mats: [bMat, hiMat] });
+          const bush = buildLushBush(theme, modeId, r, c, this.sharedAssets);
+          bush.group.position.set(wx, 0, wz);
+          this.scene.add(bush.group);
+          this.bushMeshes.push({ r, c, wx, wz, group: bush.group, mats: bush.mats });
         } else if (ch === 'W') {
-          const wm = new THREE.Mesh(waterGeo, waterMat);
-          wm.rotation.x = -Math.PI / 2;
-          wm.position.set(wx, 0.03, wz);
-          this.scene.add(wm);
+          const water = buildWaterTile(map, r, c, this.sharedAssets);
+          water.position.set(wx, 0, wz);
+          this.scene.add(water);
         } else if (ch === '1' || ch === '2') {
           const gm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.12, 1), ch === '1' ? blueGoalMat : redGoalMat);
           gm.position.set(wx, 0.06, wz);
+          gm.receiveShadow = true;
           this.scene.add(gm);
         }
       }
     }
 
-    // Decorative 3D cacti / corner floodlight pillars outside the arena fence
-    const propPositions = [
-      [-1.5, 2],
-      [-1.5, map.rows - 2],
-      [map.cols + 1.5, 2],
-      [map.cols + 1.5, map.rows - 2],
-      [-1.5, map.rows / 2],
-      [map.cols + 1.5, map.rows / 2],
-    ];
-    for (const [px, pz] of propPositions) {
-      if (isBrawlBall) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.6, 8), toonMat(0x576574));
-        pole.position.set(px, 1.8, pz);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.4), new THREE.MeshBasicMaterial({ color: 0xfff4b8 }));
-        lamp.position.set(px, 3.6, pz);
-        this.scene.add(pole, lamp);
-      } else {
-        const cactus = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 6, 10), toonMat(0x27ae60));
-        cactus.position.set(px, 0.85, pz);
-        cactus.castShadow = true;
-        this.scene.add(cactus);
-      }
-    }
+    // Rich outer biome environment (Stadium grandstands & floodlights / Crystal Mine cliffs / Wild West mesas & cacti)
+    this.outerEnv = buildOuterEnvironment(map, modeId);
+    this.scene.add(this.outerEnv.group);
+
+    // Subtle floating ambient dust motes / crystal sparkles
+    const ambient = buildAmbientParticles(map, biome.ambientParticleColor, 34);
+    this.scene.add(ambient.group);
+    this.ambientMotes = ambient.motes;
 
     if (map.gemMine) {
-      const g = new THREE.Group();
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.15, 10, 22), toonMat(0x6c3483));
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.09;
-      g.add(rim);
-      const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.56, 0.56, 0.07, 20),
-        new THREE.MeshBasicMaterial({ color: 0xe056fd })
-      );
-      core.position.y = 0.05;
-      g.add(core);
-      g.position.set(map.gemMine.x * S, 0, map.gemMine.y * S);
-      this.scene.add(g);
-      this.gemMineMesh = g;
+      this.gemMineObj = buildGemMine3D();
+      this.gemMineObj.group.position.set(map.gemMine.x * S, 0, map.gemMine.y * S);
+      this.scene.add(this.gemMineObj.group);
     }
 
     if (engine.safes) {
       for (const team of [0, 1]) {
         const sObj = engine.safes[team];
-        const safeModel = buildSafeModel(team);
+        const safeModel = buildSafeModel3D(team);
         safeModel.position.set(sObj.x * S, 0, sObj.y * S);
         this.scene.add(safeModel);
         this.safeMeshes.set(team, safeModel);
@@ -508,7 +350,7 @@ export class GameRenderer3D {
     }
 
     if (engine.ball) {
-      const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), toonMat(0xffffff));
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 14), this.sharedAssets.mats.ball);
       const ballOut = new THREE.Mesh(ball.geometry, getOutlineMat());
       ballOut.scale.setScalar(1.07);
       ball.add(ballOut);
@@ -522,13 +364,13 @@ export class GameRenderer3D {
       const pMat = new THREE.MeshBasicMaterial({
         color: 0x20bf6b,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.48,
         side: THREE.DoubleSide,
       });
       this.poisonStrips = [];
       for (let i = 0; i < 4; i++) {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1.4, 1), pMat);
-        mesh.position.y = 0.7;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1.65, 1), pMat);
+        mesh.position.y = 0.82;
         this.poisonGroup.add(mesh);
         this.poisonStrips.push(mesh);
       }
@@ -613,11 +455,57 @@ export class GameRenderer3D {
       this.waterTex.offset.y = Math.sin(engine.time * 0.8) * 0.06;
     }
 
+    // Animate 3D Gem Mine vortex ring & glowing purple light beam
+    if (this.gemMineObj) {
+      this.gemMineObj.spinRing.rotation.z = engine.time * 1.8;
+      const pulse = 0.15 + Math.sin(engine.time * 4.2) * 0.08;
+      this.gemMineObj.beam.material.opacity = pulse;
+      this.gemMineObj.beam.scale.set(1 + Math.sin(engine.time * 3) * 0.1, 1, 1 + Math.sin(engine.time * 3) * 0.1);
+    }
+
+    // Animate cheering stadium spectators & shimmering crystals
+    if (this.outerEnv) {
+      for (const fan of this.outerEnv.animatedCrowd) {
+        fan.position.y = fan.userData.baseY + Math.abs(Math.sin(engine.time * 4.8 + fan.userData.phase)) * 0.14;
+      }
+      for (let i = 0; i < this.outerEnv.animatedCrystals.length; i++) {
+        this.outerEnv.animatedCrystals[i].scale.y = 1 + Math.sin(engine.time * 2.4 + i) * 0.04;
+      }
+    }
+
+    // Drift ambient dust motes / crystal sparkles
+    for (const mote of this.ambientMotes) {
+      const u = mote.userData;
+      mote.position.x = u.bx + Math.sin(engine.time * u.speed + u.phase) * 0.45;
+      mote.position.y = u.by + Math.sin(engine.time * (u.speed * 1.3) + u.phase) * 0.25;
+      mote.rotation.y = engine.time * 1.6 + u.phase;
+    }
+
+    // Wall destruction detection + flying 3D rubble burst
     for (const [key, mesh] of this.wallMeshes.entries()) {
       const [r, c] = key.split(',').map(Number);
       if (map.tiles[r][c] !== '#') {
+        this._spawnRubbleBurst(c + 0.5, r + 0.5);
         this.scene.remove(mesh);
         this.wallMeshes.delete(key);
+      }
+    }
+
+    // Step flying rubble chunks
+    for (let i = this.rubbleChunks.length - 1; i >= 0; i--) {
+      const rc = this.rubbleChunks[i];
+      rc.t += 1 / 60;
+      if (rc.t >= rc.duration) {
+        this.scene.remove(rc.mesh);
+        this.rubbleChunks.splice(i, 1);
+      } else {
+        rc.vy -= 12 * (1 / 60);
+        rc.mesh.position.x += rc.vx * (1 / 60);
+        rc.mesh.position.y = Math.max(0.08, rc.mesh.position.y + rc.vy * (1 / 60));
+        rc.mesh.position.z += rc.vz * (1 / 60);
+        rc.mesh.rotation.x += 0.18;
+        rc.mesh.rotation.z += 0.15;
+        rc.mesh.scale.setScalar(Math.max(0.05, 1 - rc.t / rc.duration));
       }
     }
 
@@ -631,9 +519,9 @@ export class GameRenderer3D {
         continue;
       }
       const d = Math.hypot(px - bm.wx, pz - bm.wz);
-      const op = d < 2.5 ? 0.35 : 0.96;
+      const op = d < 2.5 ? 0.35 : 0.97;
       for (const m of bm.mats) m.opacity = op;
-      bm.group.scale.y = 1 + Math.sin(engine.time * 2.5 + bm.c + bm.r) * 0.04;
+      bm.group.scale.y = 1 + Math.sin(engine.time * 2.5 + bm.c + bm.r) * 0.045;
     }
 
     // Brawlers
@@ -733,15 +621,7 @@ export class GameRenderer3D {
       activeCrateIds.add(crate.id);
       let g = this.crateMeshes.get(crate.id);
       if (!g) {
-        g = new THREE.Group();
-        const box = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.84), toonMat(0xc89b52));
-        box.position.y = 0.42;
-        box.castShadow = true;
-        box.receiveShadow = true;
-        g.add(box);
-        const gem = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.88), toonMat(0x68ff4d));
-        gem.position.y = 0.42;
-        g.add(gem);
+        g = buildPowerCubeBox3D(this.sharedAssets);
         g.position.set(crate.x * S, 0, crate.y * S);
         this.scene.add(g);
         this.crateMeshes.set(crate.id, g);
