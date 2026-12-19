@@ -256,7 +256,7 @@ export class GameEngine {
       knockVx: 0,
       knockVy: 0,
       radius: def.radius,
-      angle: team === 0 ? Math.PI / 2 : -Math.PI / 2,
+      angle: team === 0 ? -Math.PI / 2 : Math.PI / 2,
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       baseMaxHp: stats.maxHp,
@@ -2246,7 +2246,7 @@ export class GameEngine {
     } else if (this.mode.id === 'brawl_ball' && this.ball) {
       if (b.hasBall) {
         targetX = this.map.width / 2;
-        targetY = b.team === 0 ? this.map.height - TILE_SIZE * 1.5 : TILE_SIZE * 1.5;
+        targetY = b.team === 0 ? TILE_SIZE * 1.5 : this.map.height - TILE_SIZE * 1.5;
         const distToGoal = Math.hypot(targetX - b.x, targetY - b.y);
         if (distToGoal < 300) {
           aimAngle = Math.atan2(targetY - b.y, targetX - b.x);
@@ -2276,7 +2276,7 @@ export class GameEngine {
         targetY = b.spawnY;
       } else if (this.mode.id === 'gem_grab' && b.gems >= 6) {
         targetX = b.spawnX;
-        targetY = b.spawnY + (b.team === 0 ? TILE_SIZE * 3 : -TILE_SIZE * 3);
+        targetY = b.spawnY + (b.team === 0 ? -TILE_SIZE * 3 : TILE_SIZE * 3);
       } else if (nearestPickup) {
         targetX = nearestPickup.x;
         targetY = nearestPickup.y;

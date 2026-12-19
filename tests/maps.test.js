@@ -24,9 +24,24 @@ describe('Game modes and maps', () => {
     const heist = parseMap(getModeById('heist'));
     expect(heist.blueSafe).toBeTruthy();
     expect(heist.redSafe).toBeTruthy();
+    expect(heist.blueSafe.y).toBeGreaterThan(heist.height / 2);
+    expect(heist.redSafe.y).toBeLessThan(heist.height / 2);
 
     const ko = parseMap(getModeById('knockout'));
     expect(ko.blueSpawns.length).toBe(3);
     expect(ko.redSpawns.length).toBe(3);
+
+    // Every mode spawns the player's team (Blue) at the bottom half, just like real Brawl Stars
+    for (const mode of GAME_MODES) {
+      const parsed = parseMap(mode);
+      for (const sp of parsed.blueSpawns) {
+        expect(sp.y).toBeGreaterThan(parsed.height / 2);
+      }
+      if (!mode.isSolo) {
+        for (const sp of parsed.redSpawns) {
+          expect(sp.y).toBeLessThan(parsed.height / 2);
+        }
+      }
+    }
   });
 });

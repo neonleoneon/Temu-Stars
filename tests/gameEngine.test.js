@@ -17,11 +17,11 @@ describe('GameEngine full Brawl Stars mechanics', () => {
     const p = engine.player;
     const startX = p.x;
 
-    // Walk right (+X) while simultaneously firing straight down (+Y)
+    // Walk right (+X) while simultaneously firing straight up (-Y) from bottom spawn
     engine.update(1 / 60, {
       moveX: 1,
       moveY: 0,
-      aimAngle: Math.PI / 2,
+      aimAngle: -Math.PI / 2,
       aimDist: 200,
       hasAim: true,
       attack: true,
@@ -46,7 +46,7 @@ describe('GameEngine full Brawl Stars mechanics', () => {
     engine.update(1 / 60, {
       moveX: 1,
       moveY: 0,
-      aimAngle: Math.PI / 2,
+      aimAngle: -Math.PI / 2,
       aimDist: 220,
       hasAim: true,
       gadget: true,
@@ -74,7 +74,7 @@ describe('GameEngine full Brawl Stars mechanics', () => {
     // 1. Nita summons Bruce
     const nitaEngine = new GameEngine({ modeId: 'gem_grab', playerBrawlerId: 'nita', rng: seededRng(12) });
     nitaEngine.player.superCharge = 1;
-    expect(nitaEngine.fireSuper(nitaEngine.player, Math.PI / 2, 120)).toBe(true);
+    expect(nitaEngine.fireSuper(nitaEngine.player, -Math.PI / 2, 120)).toBe(true);
     expect(nitaEngine.pets.length).toBe(1);
     expect(nitaEngine.pets[0].name).toBe('BRUCE');
 
@@ -153,12 +153,12 @@ describe('GameEngine full Brawl Stars mechanics', () => {
     const bb = new GameEngine({ modeId: 'brawl_ball', playerBrawlerId: 'colt', rng: seededRng(3) });
     bb.ball.carrierId = null;
     bb.ball.x = bb.map.width / 2;
-    bb.ball.y = bb.map.height - TILE_SIZE * 0.5;
+    bb.ball.y = TILE_SIZE * 0.5;
     bb.update(1 / 60);
     bb.goalPauseTimer = 0;
     bb.ball.carrierId = null;
     bb.ball.x = bb.map.width / 2;
-    bb.ball.y = bb.map.height - TILE_SIZE * 0.5;
+    bb.ball.y = TILE_SIZE * 0.5;
     bb.update(1 / 60);
     expect(bb.scores[0]).toBe(2);
     expect(bb.status).toBe('ended');

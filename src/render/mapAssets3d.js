@@ -875,7 +875,7 @@ export function buildGoalNet3D(widthTiles, team) {
   const halfW = widthTiles / 2;
   const h = 1.75;
   const depth = 1.18;
-  const dirZ = team === 0 ? -1 : 1;
+  const dirZ = team === 0 ? 1 : -1;
 
   const postGeo = new THREE.CylinderGeometry(0.12, 0.12, h, 10);
   const lp = new THREE.Mesh(postGeo, postMat);

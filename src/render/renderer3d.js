@@ -60,8 +60,8 @@ export class GameRenderer3D {
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.bias = -0.0006;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 64;
-    const d = 19;
+    this.sunLight.shadow.camera.far = 74;
+    const d = 23;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -175,7 +175,7 @@ export class GameRenderer3D {
 
     // Per-mode sky, atmospheric fog, and biome lighting!
     this.scene.background = new THREE.Color(biome.skyColor);
-    this.scene.fog = new THREE.Fog(biome.fogColor, biome.fogNear, biome.fogFar);
+    this.scene.fog = new THREE.Fog(biome.fogColor, biome.fogNear + 6, biome.fogFar + 16);
     this.hemiLight.color.setHex(biome.hemiSky);
     this.hemiLight.groundColor.setHex(biome.hemiGround);
     this.hemiLight.intensity = biome.hemiIntensity;
@@ -278,14 +278,14 @@ export class GameRenderer3D {
       addLine(0.12, boxD, map.cols / 2 - boxW / 2, map.rows - 1.1 - boxD / 2);
       addLine(0.12, boxD, map.cols / 2 + boxW / 2, map.rows - 1.1 - boxD / 2);
 
-      // Authentic 3D Brawl Ball Goal Nets!
-      const blueNet = buildGoalNet3D(7, 0);
-      blueNet.position.set(map.cols / 2, 0, 1.0);
-      this.scene.add(blueNet);
-
+      // Authentic 3D Brawl Ball Goal Nets (Red at top, Blue at bottom!)
       const redNet = buildGoalNet3D(7, 1);
-      redNet.position.set(map.cols / 2, 0, map.rows - 1.0);
+      redNet.position.set(map.cols / 2, 0, 1.0);
       this.scene.add(redNet);
+
+      const blueNet = buildGoalNet3D(7, 0);
+      blueNet.position.set(map.cols / 2, 0, map.rows - 1.0);
+      this.scene.add(blueNet);
     }
 
     const blueGoalMat = toonMat(0x2e86de);
@@ -1101,12 +1101,12 @@ export class GameRenderer3D {
       this.shake = 0;
     }
 
-    // Authentic Brawl Stars Opening Camera Zoom Sweep during READY... BRAWL!
+    // Authentic Brawl Stars Opening Camera Zoom Sweep + wider zoomed-out battlefield view
     const introLift = engine.introTimer > 0 ? (engine.introTimer / 1.45) * 7.5 : 0;
-    const camHeight = (h < 500 ? 12.2 : 14.5) + introLift;
-    const camBack = (h < 500 ? 7.6 : 9.2) + introLift * 0.55;
+    const camHeight = (h < 500 ? 15.6 : 18.2) + introLift;
+    const camBack = (h < 500 ? 9.6 : 11.4) + introLift * 0.55;
     this.camera.position.set(this.camTarget.x + shakeX, camHeight, this.camTarget.z + camBack + shakeZ);
-    this.camera.lookAt(this.camTarget.x, 0.2, this.camTarget.z);
+    this.camera.lookAt(this.camTarget.x, 0.2, this.camTarget.z - 0.6);
 
     this.sunLight.position.set(this.camTarget.x + 8, 18, this.camTarget.z + 10);
     this.sunLight.target.position.set(this.camTarget.x, 0, this.camTarget.z);
